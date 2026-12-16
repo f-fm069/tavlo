@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tavlo</title>
+<meta name="claude:search" content="Tavlo ist eine Pinwand für die Arbeit mit Claude: Gespräche liegen als verschiebbare Blöcke auf einer Fläche und werden mit Linien verbunden. Verbundene Blöcke geben ihr Wissen an das jeweilige Gespräch weiter, Vertiefungen zweigen als eigene Blöcke ab. Ähnlich einem Mindmap- oder Whiteboard-Werkzeug, aber mit KI-Chat in jedem Block.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f5,#10141b);--panel:light-dark(#fff,#191e28);--ink:light-dark(#141a26,#e9edf4);--mute:light-dark(#7b8494,#8f98a8);--line:light-dark(#e2e6ed,#2b3240);--soft:light-dark(#f3f5f8,#212734);--acc:light-dark(#5b7cfa,#7f99ff);--accs:light-dark(#e9eeff,#262f4d);--ok:light-dark(#3fb68b,#5fcfa4);--warn:light-dark(#e7a33e,#f0b860)}
+:root{--eo:cubic-bezier(0.23,1,0.32,1);--eio:cubic-bezier(0.77,0,0.175,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;min-height:36px;transition:transform 120ms var(--eo),border-color 150ms ease,background-color 150ms ease}
+button:active:not(:disabled){transform:scale(0.97)}
+@media (hover:hover) and (pointer:fine){button:hover{border-color:var(--ink)}}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{display:grid;grid-template-rows:52px 1fr;height:100%}
+#top{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+#logo{font-weight:700;font-size:20px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+#logo i{width:14px;height:14px;border-radius:3px;background:var(--acc);display:inline-block}
+#tabs{display:flex;gap:4px;overflow-x:auto;flex:1;scrollbar-width:none;align-items:center}
+.tab{border:0;background:transparent;border-radius:8px;padding:6px 12px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;color:var(--mute);display:flex;align-items:center;gap:6px}
+.tab.on{background:var(--soft);color:var(--ink);font-weight:600}
+.tab .x{opacity:0;font-size:13px;padding:0 2px}.tab.on:hover .x{opacity:.6}.tab .x:hover{opacity:1;color:var(--acc)}
+.tab input{border:1px solid var(--acc);border-radius:6px;padding:2px 6px;width:160px;background:var(--panel)}
+#sideBtn{border:0;background:transparent;font-size:18px;padding:4px 8px}
+</style>
+<div id="app">
+<header id="top">
+  <button id="sideBtn" aria-label="Blockliste ein- oder ausblenden">☰</button>
+  <div id="logo"><i></i>Tavlo</div>
+  <nav id="tabs" aria-label="Flächen"></nav>
+  <button id="setBtn" title="Einstellungen" aria-label="Einstellungen">⚙</button>
+  <button id="addBoard" title="Neue Fläche">+ Fläche</button>
+</header>
+<style>
+#main{display:grid;grid-template-columns:240px 1fr;min-height:0}
+#side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#side h2{font-size:13px;font-weight:600;color:var(--mute);margin:8px 8px 6px 14px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+#side h2 button{border:0;background:transparent;min-height:32px;padding:2px 8px;font-size:16px;color:var(--mute)}
+#main.noside{grid-template-columns:0 1fr}#main.noside #side{visibility:hidden;border:0}
+#list{overflow-y:auto;padding:0 8px 12px;flex:1}
+.li{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;padding:7px 8px;border-radius:7px;min-height:34px}
+.li:hover{background:var(--soft)}.li.on{background:var(--soft);font-weight:600}
+.li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li.done span{color:var(--mute);text-decoration:line-through}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--line)}
+.st-offen{background:var(--line)}.st-arbeit{background:var(--warn)}.st-erledigt{background:var(--ok)}
+.li .nt{width:9px;height:9px;flex:none;border:1.5px dashed var(--mute);border-radius:2px}
+#hint{font-size:13px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line)}
+@media(max-width:760px){#main{grid-template-columns:1fr}#side{position:fixed;top:52px;bottom:0;left:0;width:260px;z-index:30;transform:translateX(-100%);transition:transform .2s}#side.open{transform:none;box-shadow:0 10px 30px #0004}#sideBtn{display:inline-block}#main.noside{grid-template-columns:1fr}#main.noside #side{visibility:visible}#hideSide{display:none}}
+</style>
+<div id="main">
+<aside id="side">
+  <h2>Blöcke auf dieser Fläche<button id="hideSide" title="Liste einklappen" aria-label="Blockliste einklappen">«</button></h2>
+  <div id="list"></div>
+  <div id="hint">Doppelklick auf die Fläche: neuer Block. Doppelklick auf einen Block: aufklappen. Punkt am Block ziehen: verbinden, klicken: Vertiefung.</div>
+</aside>
+<style>
+#canvas{position:relative;overflow:hidden;touch-action:none;cursor:grab;background-color:var(--bg);background-image:radial-gradient(circle,var(--line) 1.2px,transparent 1.3px)}
+#canvas.panning{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#links{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+#links .ln{fill:none;stroke:var(--acc);stroke-width:2}
+#links .ln.sel{stroke-width:4}
+#links .hit{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:pointer}
+#links .tmp{fill:none;stroke:var(--acc);stroke-width:2;stroke-dasharray:6 5}
+.lbl{position:absolute;transform:translate(-50%,-50%);max-width:180px;overflow:hidden;text-overflow:ellipsis;background:var(--panel);border:1.5px solid var(--acc);color:var(--acc);font-size:12px;font-weight:600;padding:1px 8px;border-radius:20px;white-space:nowrap;cursor:pointer}
+.lbl.sel{background:var(--acc);color:#fff}
+.blk{position:absolute;width:260px;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px 10px;box-shadow:0 1px 2px #0000000f,0 6px 18px #00000012;cursor:pointer;user-select:none}
+@media (hover:hover) and (pointer:fine){.blk:hover{border-color:var(--mute)}}
+.blk{transition:border-color 150ms ease,box-shadow 200ms var(--eo)}
+.blk.dragging{box-shadow:0 4px 10px #0000001a,0 24px 50px #00000033;cursor:grabbing}
+#world.glide{transition:transform 320ms var(--eio)}#canvas.glide{transition:background-position 320ms var(--eio),background-size 320ms var(--eio)}
+.blk.sel{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 25%,transparent),0 6px 18px #00000018}
+.blk.note{background:var(--soft);border-style:dashed}
+.blk.done{opacity:.55}
+.bh{display:flex;align-items:center;gap:8px}
+.bh b{font-size:16px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sum{margin:6px 0 0;font-size:13.5px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.meta{margin-top:8px;font-size:12.5px;color:var(--mute)}
+.hd{position:absolute;width:26px;height:26px;min-height:0;padding:0;border-radius:50%;background:var(--acc);border:2px solid var(--panel);color:#fff;font-weight:700;line-height:1;cursor:crosshair;opacity:.85;z-index:2}
+.hd[data-s=r]{right:-13px;top:50%;margin-top:-13px}.hd[data-s=l]{left:-13px;top:50%;margin-top:-13px}.hd[data-s=t]{top:-13px;left:50%;margin-left:-13px}.hd[data-s=b]{bottom:-13px;left:50%;margin-left:-13px}
+@media (hover:hover) and (pointer:fine){.hd{opacity:0}.blk:hover .hd,.blk.sel .hd,#canvas.linking .hd,.hd.used{opacity:.85}}
+@media (hover:hover) and (pointer:fine){.hd:hover{opacity:1;transform:scale(1.15)}}
+.hd{transition:transform 120ms var(--eo),opacity 150ms ease,color 120ms ease}
+.hd.used{color:transparent;transform:scale(.55)}
+@media (hover:hover) and (pointer:fine){.blk:hover .hd.used{color:#fff;transform:none}.blk .hd.used:hover{transform:scale(1.15)}}.hd:active{transform:scale(0.92)}
+#world.far .sum,#world.far .meta{display:none}
+#world.far .bh b{font-size:24px}
+#world.far .lbl{font-size:18px}
+#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
+#empty div{pointer-events:auto;max-width:440px}
+#empty h1{font-size:40px;line-height:1.05;margin:0 0 10px;letter-spacing:-.02em}
+#empty p{color:var(--mute);margin:0 0 18px}
+#zoom{position:absolute;right:14px;bottom:14px;display:flex;gap:4px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px}
+#zoom button{border:0;min-width:36px}
+#links{transition:opacity 200ms ease}#world.arranging #links,#world.arranging .lbl{opacity:0;transition:opacity 120ms ease}
+#toast button{margin-left:12px;min-height:28px;padding:2px 10px;background:transparent;color:inherit;border-color:currentColor;font-size:13px}
+#zoom #zf.on{background:var(--ink);color:var(--bg)}
+#zoom span{font-variant-numeric:tabular-nums;font-size:13px;color:var(--mute);min-width:44px;text-align:center}
+#showSide{display:none;position:absolute;left:0;top:8px;z-index:5;min-height:32px;padding:2px 10px 2px 8px;font-size:16px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-left:0;border-radius:0 8px 8px 0}
+#main.noside #showSide{display:block}
+@media(max-width:760px){#main.noside #showSide{display:none}}
+#fab{position:absolute;left:14px;bottom:14px;width:52px;height:52px;border-radius:50%;font-size:26px;background:var(--acc);color:#fff;border:0;box-shadow:0 6px 18px #0003}
+#menu{position:fixed;z-index:40;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003;padding:6px;min-width:210px}
+#menu button{display:flex;width:100%;border:0;text-align:left;gap:10px;align-items:center;background:transparent}
+#menu button:hover:not(:disabled){background:var(--soft)}
+#menu button:disabled{opacity:.45;cursor:default}
+#menu small{color:var(--mute);margin-left:auto;font-size:12px}
+#linkp{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0003;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:calc(100% - 140px)}
+#linkp label{font-size:12.5px;color:var(--mute);display:flex;flex-direction:column;gap:2px}
+#linkp input,#linkp select{border:1px solid var(--line);border-radius:7px;padding:5px 8px;background:var(--panel);font-size:16px;max-width:180px}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:14px;z-index:60;max-width:90vw}
+#banner{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--warn);color:#1a1205;padding:6px 12px;border-radius:8px;font-size:13px}
+</style>
+<section id="canvas" aria-label="Pinwand">
+  <div id="world"><svg id="links"></svg></div>
+  <div id="empty"><div><h1>Lade deine Flächen …</h1></div></div>
+  <button id="showSide" title="Blockliste aufklappen" aria-label="Blockliste aufklappen">»</button>
+  <button id="fab" title="Neuer Block" aria-label="Neuer Block">+</button>
+  <div id="zoom"><button id="zo" aria-label="Verkleinern">−</button><span id="zl">100 %</span><button id="zi" aria-label="Vergrößern">+</button><button id="arr" title="Blöcke als Baum von links nach rechts anordnen">Anordnen</button><button id="zf" title="Alle Blöcke zuklappen und die ganze Fläche zeigen">Gesamtansicht</button></div>
+  <div id="linkp" hidden></div>
+  <div id="banner" hidden></div>
+</section>
+</div>
+</div>
+<div id="menu" hidden></div>
+<datalist id="labels"><option value="Vertiefung"><option value="Quelle"><option value="Gegenposition"><option value="Vorgabe"><option value="Ergebnis"></datalist>
+<div id="toast" hidden></div>
+<div id="set" hidden></div>
+
+<style>
+.blk.open{width:460px;height:520px;padding:0;display:flex;flex-direction:column;cursor:default;user-select:text;border-color:var(--mute);box-shadow:0 2px 4px #00000012,0 14px 36px #0000001f}
+.blk.open.big{width:720px;height:680px}
+.blk.open{z-index:3}
+.blk.open.sel{border-color:var(--acc)}
+.oh{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line);cursor:grab;user-select:none}
+.oh .grip{color:var(--mute);font-size:15px;letter-spacing:-2px;padding:0 2px;flex:none}
+.oh .ti{flex:1;cursor:grab;font-size:17px;font-weight:700;border:1px solid transparent;border-radius:7px;padding:3px 6px;background:transparent;letter-spacing:-.01em}
+.oh .ti:focus{border-color:var(--line);background:var(--panel);cursor:text}
+.oh select{border:1px solid var(--line);border-radius:7px;padding:3px 4px;background:var(--panel);font-size:13px;min-height:30px}
+.oh button{min-height:30px;padding:2px 9px;font-size:13px}
+.ctx{cursor:grab;user-select:none;padding:6px 14px;font-size:12.5px;color:var(--mute);border-bottom:1px solid var(--line);background:var(--soft);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.ctx a{color:var(--acc);font-weight:600;cursor:pointer;text-decoration:none}
+.ctx a:hover{text-decoration:underline}
+.msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;font-size:14.5px;overscroll-behavior:contain}
+.m{max-width:94%;padding:8px 12px;border-radius:11px;overflow-wrap:anywhere}
+.m.u{align-self:flex-end;background:var(--ink);color:var(--bg);white-space:pre-wrap}
+.m.a{align-self:flex-start;background:var(--soft);border:1px solid var(--line)}
+.m.a p{margin:0 0 8px}.m.a p:last-child{margin:0}.m.a h4{margin:10px 0 4px;font-size:15px}.m.a ul{margin:4px 0 8px;padding-left:20px}
+.m pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;overflow-x:auto;font-size:13px;white-space:pre}
+.m code{font-size:13px;background:var(--panel);padding:0 4px;border-radius:4px}
+.m.err{background:transparent;border:1px solid var(--acc);color:var(--acc)}
+.sug{align-self:flex-start;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);flex-wrap:wrap}
+.sug button{border-color:var(--acc);color:var(--acc);min-height:30px;font-size:13px}
+.intro{color:var(--mute);margin:auto;text-align:center;font-size:14px;max-width:340px}
+.cmp{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);align-items:flex-end}
+.inp{flex:1;resize:none;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:16px;min-height:40px;max-height:180px;background:var(--panel)}
+.cmp .snd{min-height:40px}
+.notetx{flex:1;border:0;resize:none;padding:14px;font-size:15px;background:transparent;outline:none;border-radius:0 0 12px 12px}
+.rz{position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 45%,var(--mute) 45%,var(--mute) 52%,transparent 52%,transparent 66%,var(--mute) 66%,var(--mute) 73%,transparent 73%);opacity:.5;border-radius:0 0 10px 0}
+.rz:hover{opacity:1}
+#selbtn{position:fixed;z-index:55;background:var(--acc);color:#fff;border:0;box-shadow:0 6px 16px #0003;font-size:14px}
+#dlg{position:fixed;inset:0;z-index:70;background:#0006;display:grid;place-items:center;padding:16px}
+#dlg div{background:var(--panel);border-radius:14px;padding:20px;max-width:420px;width:100%}
+#dlg p{margin:0 0 16px}
+#dlg nav{display:flex;gap:8px;justify-content:flex-end}
+</style>
+<style>
+/* ---------- Soft-UI theme ---------- */
+button{border:0;background:var(--soft);border-radius:12px;padding:7px 14px;font-weight:600;font-size:14px}
+@media (hover:hover) and (pointer:fine){button:hover{background:color-mix(in srgb,var(--soft) 70%,var(--line))}}
+.pri,button.pri{background:var(--ink);color:var(--panel)}
+@media (hover:hover) and (pointer:fine){.pri:hover{background:color-mix(in srgb,var(--ink) 85%,var(--acc))}}
+#app{grid-template-rows:64px 1fr}
+#top{border-bottom:0;padding:0 16px;gap:12px;box-shadow:0 1px 0 var(--line)}
+#logo{font-weight:800;font-size:20px;letter-spacing:-.03em}
+#logo i{width:22px;height:22px;border-radius:50%;background:var(--ink);box-shadow:9px 0 0 -2px var(--acc)}
+#tabs{gap:8px}
+.tab{background:var(--soft);color:var(--ink);font-weight:600;border-radius:12px;padding:8px 16px}
+.tab.on{background:var(--ink);color:var(--panel)}
+.tab.on .x{color:var(--panel)}
+#addBoard{background:var(--ink);color:var(--panel);border-radius:12px}
+#main{grid-template-columns:260px 1fr}
+#side{border-right:0;box-shadow:1px 0 0 var(--line);padding-top:6px}
+#side h2{font-size:12px;letter-spacing:.01em}
+#list{padding:0 12px 12px}
+.li{border:1px solid var(--line);border-radius:14px;padding:10px 14px;min-height:44px;margin-bottom:8px;background:var(--panel);font-weight:500}
+.li::after{content:"›";margin-left:auto;color:var(--mute);font-size:18px;line-height:1}
+.li.on{background:var(--ink);color:var(--panel);border-color:var(--ink);font-weight:600}
+.li.on::after{color:var(--panel)}
+.li.done span{color:var(--mute)}
+@media (hover:hover) and (pointer:fine){.li:hover{background:var(--soft)}.li.on:hover{background:var(--ink)}}
+#hint{border-top:0;margin:0 12px 12px;background:var(--soft);border-radius:14px;padding:12px 14px}
+#canvas{background-color:var(--bg);background-image:radial-gradient(circle,color-mix(in srgb,var(--mute) 35%,transparent) 1.1px,transparent 1.2px)}
+.blk{border:1px solid var(--line);border-radius:20px;padding:14px 16px 12px;box-shadow:0 1px 2px #141a260a,0 10px 28px #141a260f}
+.blk.sel{border-color:var(--acc);box-shadow:0 0 0 4px var(--accs),0 10px 28px #141a2614}
+.blk.note{background:var(--soft);border-style:dashed}
+.bh b{font-weight:700;letter-spacing:-.01em}
+.meta{font-weight:500}
+.blk.open{border-radius:20px;box-shadow:0 2px 6px #141a260d,0 18px 44px #141a261f}
+.oh{padding:10px 10px 10px 14px;border-bottom:1px solid var(--line)}
+.oh select,.oh button{border-radius:10px}
+.oh select{border:0;background:var(--soft);font-weight:600}
+.ctx{background:transparent;border-bottom:1px solid var(--line)}
+.ctx a{background:var(--accs);padding:1px 8px;border-radius:20px}
+.m{border-radius:16px}
+.m.u{background:var(--ink);color:var(--panel);border-bottom-right-radius:6px}
+.m.a{background:var(--soft);border:0;border-bottom-left-radius:6px}
+.inp{border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.cmp .snd{border-radius:14px}
+#links .ln{stroke:var(--acc);stroke-width:2.2}
+#links .tmp{stroke:var(--acc)}
+.lbl{background:var(--accs);border:0;color:var(--acc);font-weight:700;padding:3px 10px}
+.lbl.sel{background:var(--acc);color:#fff}
+.hd{background:var(--acc)}
+#zoom{border:0;border-radius:16px;padding:6px;gap:6px;box-shadow:0 1px 2px #141a260a,0 10px 28px #141a2614}
+#zoom button{border-radius:10px;background:var(--soft)}
+#zoom #zf.on{background:var(--ink);color:var(--panel)}
+#fab{background:var(--ink);box-shadow:0 10px 24px #141a2633;width:54px;height:54px}
+#menu,#linkp{border:0;border-radius:18px;box-shadow:0 2px 6px #141a2610,0 18px 44px #141a2626}
+#menu button{border-radius:12px}
+#linkp select,#linkp input{border:0;background:var(--soft);border-radius:10px}
+#showSide{border:0;background:var(--panel);box-shadow:0 1px 2px #141a260a,0 6px 16px #141a2614;border-radius:0 12px 12px 0}
+#empty h1{font-weight:800;letter-spacing:-.03em}
+#toast{border-radius:14px;padding:10px 16px}
+#dlg div{border-radius:20px}
+.st-arbeit{background:var(--acc)}
+.ic{width:20px;height:20px;border-radius:7px;flex:none;display:inline-grid;place-items:center;font-style:normal;font-size:12px;font-weight:800;background:var(--accs);color:var(--acc)}
+.blk.sumb{background:linear-gradient(180deg,var(--accs),var(--panel) 70%)}
+.blk.todob .sum{white-space:pre-line}
+.spec{flex:1;overflow-y:auto;padding:14px 16px;font-size:14.5px;overscroll-behavior:contain}
+.spec .sumtx p{margin:0 0 8px}.spec .sumtx ul{margin:4px 0 10px;padding-left:20px}.spec .sumtx h4{margin:12px 0 4px;font-size:14px}.spec .sumtx b{font-weight:700}
+.sfoot{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mute)}
+.sfoot .gen{flex:1}.sfoot button{min-height:32px;font-size:13px}
+.trow{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;padding:8px 10px;border-radius:12px;margin-bottom:6px;background:var(--soft)}
+.trow input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok);margin:0}
+.trow .tt{font-weight:600;line-height:1.3}
+.trow small{grid-column:2;color:var(--mute);font-size:12px;margin-top:-2px}
+.trow select{grid-row:1/span 2;grid-column:3;border:0;border-radius:9px;background:var(--panel);font-size:12.5px;font-weight:600;padding:4px 6px;min-height:30px}
+.trow.st-arbeit{box-shadow:inset 3px 0 0 var(--acc)}
+.trow.st-erledigt .tt{text-decoration:line-through;color:var(--mute)}
+.trow.st-ignoriert{opacity:.55}
+.thd{font-size:12px;font-weight:700;color:var(--mute);margin:10px 2px 6px}
+.spec details summary{cursor:pointer;font-size:12.5px;color:var(--mute);font-weight:600;margin:10px 2px 6px}
+.tadd{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--line)}
+.tadd input{flex:1;border:1px solid var(--line);border-radius:12px;padding:7px 10px;font-size:16px;background:var(--soft)}
+.setbox{background:var(--panel);border-radius:20px;padding:22px;width:min(460px,100%);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:12px;box-shadow:0 18px 44px #0004}
+#set{position:fixed;inset:0;z-index:80;background:#0006;display:grid;place-items:center;padding:16px}
+.setbox h2{margin:0;font-size:20px}.setbox h3{margin:6px 0 0;font-size:15px}
+.setbox label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}
+.setbox input,.setbox select{border:0;background:var(--soft);border-radius:10px;padding:9px 11px;font-size:16px;color:var(--ink);font-weight:500}
+.sethelp{font-size:13px;color:var(--mute);margin:-4px 0 0}.sethelp a{color:var(--acc)}
+.setwarn{background:var(--accs);color:var(--acc);padding:10px 12px;border-radius:12px;margin:0;font-weight:600;font-size:14px}
+.setbox nav,.setrow{display:flex;gap:8px;justify-content:flex-end}.setrow{justify-content:flex-start}
+.setbox .filebtn{display:inline-flex;flex-direction:row;align-items:center;background:var(--soft);border-radius:12px;padding:7px 14px;color:var(--ink);font-size:14px;cursor:pointer}
+#setBtn{background:transparent;font-size:18px;padding:4px 10px}
+#empty .tip{font-size:13px;margin-top:14px}
+.badge{font-size:11px;font-weight:700;color:var(--acc);background:var(--accs);border-radius:20px;padding:1px 7px;margin-left:6px}
+</style>
+<button id="selbtn" hidden></button>
+<div id="dlg" hidden><div><p id="dlgt"></p><nav><button id="dlgn">Abbrechen</button><button id="dlgy" class="pri">Löschen</button></nav></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const W=260;
+const WEB=!(window.claude&&window.claude.use);
+const L=(()=>{try{const v=JSON.parse(localStorage.getItem('tavlo:lang')||'null');if(v==='en'||v==='de')return v}catch{}return WEB?'en':'de'})();
+document.documentElement.lang=L;
+const EN={'Blockliste ein- oder ausblenden':'Show or hide block list','Flächen':'Boards','Neue Fläche':'New board','+ Fläche':'+ Board','Blöcke auf dieser Fläche':'Blocks on this board','Liste einklappen':'Collapse list','Blockliste einklappen':'Collapse block list','Doppelklick auf die Fläche: neuer Block. Doppelklick auf einen Block: aufklappen. Punkt am Block ziehen: verbinden, klicken: Vertiefung.':'Double-click the board: new block. Double-click a block: open it. Drag a dot on a block: connect; click it: branch off.','Pinwand':'Board','Lade deine Flächen …':'Loading your boards …','Blockliste aufklappen':'Expand block list','Neuer Block':'New block','Verkleinern':'Zoom out','Vergrößern':'Zoom in','Blöcke als Baum von links nach rechts anordnen':'Arrange blocks as a tree from left to right','Anordnen':'Arrange','Alle Blöcke zuklappen und die ganze Fläche zeigen':'Collapse all blocks and show the whole board','Gesamtansicht':'Overview','Abbrechen':'Cancel','Löschen':'Delete','Fläche löschen':'Delete board','Noch keine Blöcke.':'No blocks yet.','Notiz':'Note','Leere Notiz':'Empty note','Zusammenfassung · aktualisiert sich selbst':'Summary · updates itself','Noch leer. Aufklappen und „Aktualisieren“ klicken.':'Empty so far. Open it and click “Update”.','offen':'open','in Arbeit':'in progress','erledigt':'done','Keine offenen Aufgaben.':'No open tasks.','Gespräch':'Conversation','Runden':'rounds','Runde':'round','leer':'empty','Noch kein Gespräch. Doppelklick zum Aufklappen.':'No conversation yet. Double-click to open.','Verbindung':'Connection','Verbunden:':'Connected:','noch keine':'none yet','Hintergrund':'Background','Block':'block','Blöcke':'blocks','keiner':'none','Hier greifen zum Verschieben':'Grab here to move','Titel':'Title','Status':'Status','Größer oder kleiner':'Larger or smaller','Größe umschalten':'Toggle size','Zuklappen (Esc)':'Collapse (Esc)','Zuklappen':'Collapse','Eigenes To-do hinzufügen …':'Add your own to-do …','Eigenes To-do':'Your own to-do','Hinzufügen':'Add','Aktualisieren':'Update','Aktualisiere …':'Updating …','Notiz, Vorgabe, Fakten … Alles hier kennt Claude in verbundenen Gesprächen.':'Notes, requirements, facts … Claude knows everything here in connected conversations.','Notiztext':'Note text','Lade Gespräch …':'Loading conversation …','Nachricht an Claude …':'Message Claude …','Nachricht':'Message','Senden':'Send','Stopp':'Stop','Ziehen: mit anderem Block verbinden · Klicken: Vertiefung oben abzweigen':'Drag: connect to another block · Click: branch off upwards','Ziehen: mit anderem Block verbinden · Klicken: Vertiefung rechts abzweigen':'Drag: connect to another block · Click: branch off to the right','Ziehen: mit anderem Block verbinden · Klicken: Vertiefung unten abzweigen':'Drag: connect to another block · Click: branch off downwards','Ziehen: mit anderem Block verbinden · Klicken: Vertiefung links abzweigen':'Drag: connect to another block · Click: branch off to the left','Verbinden oder Vertiefung oben abzweigen':'Connect or branch off upwards','Verbinden oder Vertiefung rechts abzweigen':'Connect or branch off to the right','Verbinden oder Vertiefung unten abzweigen':'Connect or branch off downwards','Verbinden oder Vertiefung links abzweigen':'Connect or branch off to the left','Breite ziehen':'Drag to resize width','Größe ziehen':'Drag to resize','Leere Fläche':'Empty board','Doppelklick irgendwo auf die Fläche oder der rote Knopf unten links legt den ersten Block an.':'Double-click anywhere on the board, or use the round button at the bottom left, to add the first block.','Ersten Gesprächsblock anlegen':'Add first conversation block','Flächen nicht erreichbar':'Boards unavailable','Die gespeicherten Daten konnten gerade nicht geladen werden. Lade die Seite später neu.':'Your saved data could not be loaded right now. Please reload the page later.','Willkommen bei Tavlo':'Welcome to Tavlo','Eine Fläche ist wie ein Tisch für ein Thema. Darauf legst du Gespräche als Blöcke ab und verbindest sie.':'A board is like a table for one topic. You lay out conversations on it as blocks and connect them. Connected blocks feed their knowledge into each other.','Erste Fläche anlegen':'Create your first board','Beispiel-Fläche ansehen':'Explore example boards','Lade Fläche …':'Loading board …','Fläche konnte nicht vollständig geladen werden':'The board could not be fully loaded','Name der Fläche':'Board name','Ohne Beschriftung':'No label','Eigene Beschriftung …':'Custom label …','Beschriftung':'Label','Eigene':'Custom','Beschriftung eingeben':'Enter a label','Verbindet':'Connects','mit':'with','Verbindung lösen':'Remove connection','Fertig':'Done','Ein Block kann nicht mit sich selbst verbunden werden':'A block cannot be connected to itself','Zusammenfassung':'Summary','automatisch':'automatic','To-do-Liste':'To-do list','Quelle':'Source','Version 2':'coming later','Beispiel-Fläche laden':'Load example boards','Zurück':'Back','Zur vorherigen Ansicht mit den aufgeklappten Blöcken':'Back to the previous view with open blocks','Zum Anordnen braucht es mindestens zwei Blöcke':'You need at least two blocks to arrange','Fläche angeordnet':'Board arranged','Rückgängig':'Undo','Diese Blöcke sind schon verbunden':'These blocks are already connected','Claude ist in dieser Ansicht nicht verfügbar':'Claude is not available in this view','Es gibt noch nichts zusammenzufassen':'There is nothing to summarize yet','Zusammenfassung fehlgeschlagen':'Summary failed','Es gibt noch keine Gespräche':'There are no conversations yet','To-dos konnten nicht aktualisiert werden':'To-dos could not be updated','In Arbeit':'In progress','Offen':'Open','Erledigt':'Done','Ignorieren':'Ignore','ignoriert':'ignored','Noch keine Zusammenfassung. „Aktualisieren“ erstellt sie aus allen Blöcken der Fläche, oder nur aus verbundenen, falls der Block verbunden ist.':'No summary yet. “Update” creates it from all blocks on the board, or only from connected ones if this block is connected.','Erstelle Zusammenfassung …':'Writing summary …','Suche Aufgaben in den Gesprächen …':'Looking for tasks in the conversations …','Noch keine Aufgaben. „Aktualisieren“ liest die Gespräche und sammelt die To-dos.':'No tasks yet. “Update” reads the conversations and collects the to-dos.','Aktualisiert sich nach jeder Antwort auf der Fläche':'Updates itself after every reply on the board','Stand':'As of','aktualisiert sich nach jeder Antwort':'updates after every reply','eigenes':'your own','von dir gesetzt':'set by you','Vorschlag: eigenen Block abzweigen':'Suggestion: branch off into its own block','Beispiel-Fläche angelegt. Du kannst sie jederzeit löschen.':'Example boards added. You can delete them any time.','Speichern fehlgeschlagen':'Saving failed','Gespräch sehr lang: älteste Nachrichten wurden entfernt':'Very long conversation: the oldest messages were removed','Neue Vertiefung':'New deep dive','Vertiefung':'Deep dive','Hauptthema':'Main topic','Neue Notiz':'New note','Neues Gespräch':'New conversation','Automatisch':'Automatic','(Claude benennt)':'(Claude names it)','Schreib unten los.':'Start typing below.','Die verbundenen Blöcke oben fließen in meine Antworten ein.':'The connected blocks listed above feed into my answers.','Verbinde den Block mit anderen, damit ihr Inhalt hier einfließt.':'Connect this block to others so their content feeds in here.','Denke nach …':'Thinking …','abgebrochen':'stopped','Claude-Zugriff wurde nicht freigegeben.':'Access to Claude was not granted.','Bitte zuerst in den Einstellungen deinen API-Schlüssel eintragen.':'Please add your API key in Settings first.','Der API-Schlüssel wurde abgelehnt. Bitte in den Einstellungen prüfen.':'The API key was rejected. Please check it in Settings.','Gerade zu viele Anfragen. Bitte kurz warten und erneut senden.':'Too many requests right now. Please wait a moment and send again.','Abgebrochen.':'Stopped.','Claude hat nicht geantwortet':'Claude did not answer','Bitte erneut senden.':'Please send again.','Speichern ist in dieser Ansicht nicht verfügbar: Änderungen gehen beim Schließen verloren.':'Saving is not available in this view: changes are lost when you close it.','Einstellungen':'Settings','Sprache':'Language','Schließen':'Close','Speichern':'Save','Datensicherung':'Backup','Exportieren':'Export','Importieren':'Import','Erledigt':'Done'};
+const t_=s=>L==='en'&&EN[s]!==undefined?EN[s]:s;
+const P=L==='en'?{
+ ctx:(board,title)=>`You are Claude, working with the user in “Tavlo”: conversations sit as blocks on a board and are connected with lines.\n\nBoard: “${board}”\nThis block: “${title}”\n\nRULES\n- Stay on the topic of this block.\n- CONNECTED BLOCKS: actively apply their content, findings, numbers and decisions here where they fit.\n- BACKGROUND: you only know the other blocks on the board as short summaries. Bring them in only if the user asks or something clearly contradicts them.\n- Answer in the user's language, clearly and without filler. The block is narrow, so keep answers compact.\n- If a side topic comes up that would be better as its own block, and that helps the task, add a final line of its own: [[BRANCH: short title]]. At most once per answer, otherwise not at all.\n`,
+ linkedHead:'\nCONNECTED BLOCKS\n',bgHead:'\nBACKGROUND (other blocks on the board)\n',conn:'Connection',empty:'(empty)',user:'User',cut:'[… shortened …]',
+ ack:'Understood. I am working in this block and applying the connected content.',
+ sumChat:(title,t)=>`Summarize this conversation from the block “${title}” in at most three short lines in English: what it is about, where it stands, what is open. Only the summary, no introduction, no bullet points.\n\n${t}`,
+ sumBoard:(board,src)=>`Summarize the state of this board “${board}” in English. Structure in Markdown:\n**Key points** (3 to 5 bullets)\n**Status** (1 to 2 sentences)\n**Open questions** (up to 3 bullets)\nOnly what is in the blocks, invent nothing, keep it short. No introduction.\n${src}`,
+ todos:(board,cur,src)=>`You maintain the to-do list of the board “${board}”. Read the conversations and notes and return the complete, updated list.\nRules: only concrete, actionable tasks that follow from the content, at most 8 words each, in English. Status "offen" (open), "arbeit" (the conversation shows someone is working on it) or "erledigt" (the conversation shows it is done). Keep existing entries with their id and do not reword them. At most 12 entries. "src" is the title of the block the task comes from.\nAnswer only with JSON: {"items":[{"id":"existing id or empty","t":"Task","st":"offen","src":"Block title"}]}\n\nCurrent list: ${cur}\n\nContent:${src}`,
+ label:(list,lines)=>`On a board, conversation blocks are connected with lines. For each connection, name the relationship between the two blocks as it follows from the conversations. Choose exactly one term from this list: ${list}.\nAnswer only with a JSON object of the form {"<connection id>":"term"} and nothing else.\n\n${lines}`
+}:{
+ ctx:(board,title)=>`Du bist Claude und arbeitest mit dem Nutzer in „Tavlo“: Gespräche liegen dort als Blöcke auf einer Pinwand (Fläche) und sind mit Linien verbunden.\n\nFläche: „${board}“\nDieser Block: „${title}“\n\nREGELN\n- Bleib beim Thema dieses Blocks.\n- VERBUNDENE BLÖCKE: Deren Inhalt, Erkenntnisse, Zahlen und Entscheidungen wendest du hier aktiv an, wo es passt.\n- HINTERGRUND: Die übrigen Blöcke der Fläche kennst du nur als Kurzfassung. Bring sie nur ein, wenn der Nutzer danach fragt oder etwas klar widerspricht.\n- Antworte in der Sprache des Nutzers, klar und ohne Füllsätze. Der Block ist schmal: eher kompakt antworten.\n- Taucht ein Seitenthema auf, das als eigener Block besser aufgehoben wäre, und hilft das der Aufgabe, schreib ganz am Ende eine eigene Zeile: [[ABZWEIGEN: kurzer Titel]]. Höchstens einmal pro Antwort, sonst gar nicht.\n`,
+ linkedHead:'\nVERBUNDENE BLÖCKE\n',bgHead:'\nHINTERGRUND (andere Blöcke auf der Fläche)\n',conn:'Verbindung',empty:'(noch leer)',user:'Nutzer',cut:'[… gekürzt …]',
+ ack:'Verstanden. Ich arbeite in diesem Block und wende die verbundenen Inhalte an.',
+ sumChat:(title,t)=>`Fasse dieses Gespräch aus dem Block „${title}“ in höchstens drei kurzen Zeilen auf Deutsch zusammen: Worum geht es, was ist der Stand, was ist offen. Nur die Zusammenfassung, ohne Einleitung, ohne Aufzählungszeichen.\n\n${t}`,
+ sumBoard:(board,src)=>`Fasse den Stand dieser Recherche-Fläche „${board}“ auf Deutsch zusammen. Gliederung in Markdown:\n**Kernaussagen** (3 bis 5 Stichpunkte)\n**Stand** (1 bis 2 Sätze)\n**Offene Fragen** (bis zu 3 Stichpunkte)\nNur was in den Blöcken steht, nichts erfinden, knapp. Keine Einleitung.\n${src}`,
+ todos:(board,cur,src)=>`Du pflegst die To-do-Liste der Fläche „${board}“. Lies Gespräche und Notizen und gib die vollständige, aktualisierte Liste zurück.\nRegeln: Nur konkrete, umsetzbare Aufgaben, die sich aus den Inhalten ergeben, je höchstens 8 Wörter, Deutsch. Status "offen", "arbeit" (das Gespräch zeigt, dass daran gearbeitet wird) oder "erledigt" (das Gespräch zeigt, dass es erledigt ist). Bestehende Einträge mit ihrer id behalten und nicht umformulieren. Höchstens 12 Einträge. "src" ist der Titel des Blocks, aus dem die Aufgabe stammt.\nAntworte nur mit JSON: {"items":[{"id":"bestehende id oder leer","t":"Aufgabe","st":"offen","src":"Blocktitel"}]}\n\nBisherige Liste: ${cur}\n\nInhalte:${src}`,
+ label:(list,lines)=>`Auf einer Pinwand sind Gesprächsblöcke mit Linien verbunden. Benenne für jede Verbindung, in welcher Beziehung die beiden Blöcke zueinander stehen, so wie es sich aus den Gesprächen ergibt. Wähle genau einen Begriff aus dieser Liste: ${list}.\nAntworte nur mit einem JSON-Objekt der Form {"<Verbindungs-ID>":"Begriff"} und nichts sonst.\n\n${lines}`
+};
+/* translate static and generated UI text (never user content) */
+const NOTR='.msgs,.sum,.bh b,.li span,.tab,.lbl,.ctx a,.tt,.sumtx,.trow small,#dlgt';
+function trNode(n){const p=n.parentElement;if(!p||p.closest('script,style,'+NOTR))return;const k=n.nodeValue.trim();if(k&&EN[k]!==undefined&&EN[k]!==k){const v=n.nodeValue.replace(k,EN[k]);if(v!==n.nodeValue)n.nodeValue=v}}
+function trAttr(e){for(const a of['title','aria-label','placeholder','label']){const v=e.getAttribute?.(a);if(v&&EN[v]!==undefined&&EN[v]!==v)e.setAttribute(a,EN[v])}}
+function trTree(root){if(root.nodeType===3)return trNode(root);if(root.nodeType!==1||root.closest?.('script,style'))return;trAttr(root);root.querySelectorAll('[title],[aria-label],[placeholder],optgroup').forEach(trAttr);const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())trNode(n)}
+if(L==='en'){trTree(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trNode(m.target);else if(m.type==='attributes')trAttr(m.target);else m.addedNodes.forEach(trTree)}}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder']})}
+const ST={offen:t_('Offen'),arbeit:t_('In Arbeit'),erledigt:t_('Erledigt')};
+const LABELS=L==='en'?[['Go further',['Deep dive','Tangent','Detail','Example','Next step']],['Knowledge',['Research','Source','Facts','Requirement','Prerequisite']],['Weigh up',['Alternative','Counterpoint','Risk','Comparison']],['Outcome',['Decision','Result','Open question','Cross-link']]]:[['Weiterdenken',['Vertiefung','Abschweifung','Detailfrage','Beispiel','Nächster Schritt']],['Wissen',['Recherche','Quelle','Fakten','Vorgabe','Voraussetzung']],['Abwägen',['Alternative','Gegenposition','Risiko','Vergleich']],['Ergebnis',['Entscheidung','Ergebnis','Offene Frage','Querverbindung']]];
+const ALL=LABELS.flatMap(g=>g[1]);
+const S={boards:[],board:null,blocks:new Map(),links:new Map(),chats:new Map(),sel:null,selLink:null,view:{x:120,y:90,s:1},open:new Set(),big:new Set(),ctrls:new Map(),loaded:false};
+let db=null,sample=null,zTop=10;
+const RM=matchMedia('(prefers-reduced-motion: reduce)'),EO='cubic-bezier(0.23,1,0.32,1)';
+function anim(el,frames,o){if(!el?.animate)return;if(RM.matches)frames=frames.map(f=>({opacity:f.opacity??1}));return el.animate(frames,{easing:EO,...o})}
+const fresh=new Set();
+let glideT;
+function glideTo(v){if(RM.matches){S.view=v;applyView();return}world.classList.add('glide');cv.classList.add('glide');S.view=v;applyView();clearTimeout(glideT);glideT=setTimeout(endGlide,360)}
+function endGlide(){world.classList.remove('glide');cv.classList.remove('glide')}
+function stopGlide(){if(!world.classList.contains('glide'))return;clearTimeout(glideT);const m=new DOMMatrix(getComputedStyle(world).transform);endGlide();S.view={x:m.e,y:m.f,s:m.a};applyView()}
+const cv=$('#canvas'),world=$('#world'),svg=$('#links');
+
+/* ---------- helpers ---------- */
+let tt;function toast(t,act){const e=$('#toast');e.textContent=t;if(act){const b=document.createElement('button');b.textContent=act.label;b.onclick=()=>{e.hidden=true;act.run()};e.appendChild(b)}if(e.hidden){e.hidden=false;anim(e,[{opacity:0,transform:'translate(-50%,-6px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:160})}clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,act?7000:3500)}
+function ask(text,yes=t_('Löschen')){return new Promise(r=>{$('#dlgt').textContent=text;$('#dlgy').textContent=yes;$('#dlg').hidden=false;const done=v=>{$('#dlg').hidden=true;$('#dlgy').onclick=$('#dlgn').onclick=null;r(v)};$('#dlgy').onclick=()=>done(true);$('#dlgn').onclick=()=>done(false);$('#dlgy').focus()})}
+const ls={get(k,d){try{const v=localStorage.getItem('tavlo:'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('tavlo:'+k,JSON.stringify(v))}catch{}}};
+const timeout=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),ms))]);
+const elOf=id=>world.querySelector(`.blk[data-id="${CSS.escape(id)}"]`);
+const wOf=id=>elOf(id)?.offsetWidth||W,hOf=id=>elOf(id)?.offsetHeight||110;
+
+/* ---------- storage ---------- */
+const queue=new Map();
+function save(path,fn){if(!db)return Promise.resolve();const p=(queue.get(path)||Promise.resolve()).then(fn).catch(e=>{toast(t_('Speichern fehlgeschlagen')+(e&&e.code?' ('+e.code+')':''))});queue.set(path,p);return p}
+const put=(col,o)=>save(col+'/'+o.id,()=>db.doc(col+'/'+o.id).set(JSON.parse(JSON.stringify(o))));
+const del=(col,id)=>save(col+'/'+id,()=>db.doc(col+'/'+id).delete());
+async function getChat(id){
+  if(S.chats.has(id))return S.chats.get(id);
+  let c={msgs:[]};
+  if(db){try{const s=await timeout(db.doc('chats/'+id).get(),10000);if(s.exists){const d=s.data();c={msgs:(d.msgs||[]).map(m=>({...m}))}}}catch(e){}}
+  if(!S.chats.has(id))S.chats.set(id,c);return S.chats.get(id);
+}
+function saveChat(id){const c=S.chats.get(id);if(!c)return;let msgs=c.msgs,cut=false;while(JSON.stringify(msgs).length>240000&&msgs.length>2){msgs=msgs.slice(2);cut=true}c.msgs=msgs;if(cut)toast(t_('Gespräch sehr lang: älteste Nachrichten wurden entfernt'));put('chats',{id,msgs})}
+const saveOpen=()=>S.board&&!S.overview&&ls.set('open:'+S.board,{o:[...S.open],b:[...S.big]});
+
+/* ---------- view ---------- */
+let vt;
+function applyView(){const v=S.view;world.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.s})`;world.classList.toggle('far',v.s<.55);$('#zl').textContent=Math.round(v.s*100)+' %';const g=24*v.s;cv.style.backgroundSize=g+'px '+g+'px';cv.style.backgroundPosition=v.x+'px '+v.y+'px';clearTimeout(vt);vt=setTimeout(()=>S.board&&ls.set('view:'+S.board,v),400)}
+function toWorld(cx,cy){const r=cv.getBoundingClientRect();return{x:(cx-r.left-S.view.x)/S.view.s,y:(cy-r.top-S.view.y)/S.view.s}}
+function zoomAt(f,cx,cy,glide){const r=cv.getBoundingClientRect();if(cx==null){cx=r.left+r.width/2;cy=r.top+r.height/2}const p=toWorld(cx,cy);const s=Math.min(2,Math.max(.2,S.view.s*f));const v={s,x:cx-r.left-p.x*s,y:cy-r.top-p.y*s};if(glide)glideTo(v);else{S.view=v;applyView()}}
+function fit(glide,ids){const bs=ids?ids.map(i=>S.blocks.get(i)).filter(Boolean):[...S.blocks.values()];if(!bs.length){S.view={x:120,y:90,s:1};applyView();return}const r=cv.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const b of bs){x0=Math.min(x0,b.x);y0=Math.min(y0,b.y);x1=Math.max(x1,b.x+wOf(b.id));y1=Math.max(y1,b.y+hOf(b.id))}const s=Math.min(1.1,Math.max(.2,Math.min((r.width-120)/(x1-x0),(r.height-120)/(y1-y0))));const v={s,x:(r.width-(x1-x0)*s)/2-x0*s,y:(r.height-(y1-y0)*s)/2-y0*s};if(glide)glideTo(v);else{S.view=v;applyView()}}
+function centerOn(id){const b=S.blocks.get(id);if(!b)return;const r=cv.getBoundingClientRect();const s=S.view.s;glideTo({s,x:r.width/2-(b.x+wOf(id)/2)*s,y:r.height/2-(b.y+hOf(id)/2)*s})}
+function ensureVisible(id){
+  const b=S.blocks.get(id);if(!b)return;stopGlide();const r=cv.getBoundingClientRect();let{s,x,y}=S.view;
+  if(s<.85){const cw=b.x+wOf(id)/2,ch=b.y+hOf(id)/2,sx=cw*s+x,sy=ch*s+y;s=1;x=sx-cw;y=sy-ch}
+  const w=wOf(id)*s,h=hOf(id)*s,m=24,px=b.x*s+x,py=b.y*s+y;let dx=0,dy=0;
+  if(px+w>r.width-m)dx=r.width-m-(px+w);if(px+dx<m)dx=m-px;if(py+h>r.height-m)dy=r.height-m-(py+h);if(py+dy<m)dy=m-py;
+  if(dx||dy||s!==S.view.s)glideTo({s,x:x+dx,y:y+dy});
+}
+const front=id=>{const e=elOf(id);if(e)e.style.zIndex=++zTop};
+
+/* ---------- render ---------- */
+function renderTabs(){const t=$('#tabs');t.innerHTML=S.boards.map(b=>`<button class="tab${b.id===S.board?' on':''}" data-id="${esc(b.id)}">${esc(b.name)}${b.id===S.board?'<span class="x" data-x="1" title="Fläche löschen">✕</span>':''}</button>`).join('')}
+function renderSide(){
+  const bs=[...S.blocks.values()].sort((a,b)=>(b.updated||0)-(a.updated||0));
+  $('#list').innerHTML=bs.length?bs.map(b=>`<button class="li${b.id===S.sel?' on':''}${b.status==='erledigt'?' done':''}" data-id="${esc(b.id)}">${b.type==='note'?'<i class="nt"></i>':icon(b)}<span>${esc(b.title)}</span></button>`).join(''):'<p style="color:var(--mute);font-size:13px;padding:6px">Noch keine Blöcke.</p>';
+}
+const plain=t=>String(t||'').replace(/[#*`>_]/g,'').replace(/^\s*[-•]\s*/gm,'· ').replace(/\s+/g,' ').trim();
+const TST={offen:t_('Offen'),arbeit:t_('In Arbeit'),erledigt:t_('Erledigt'),ignoriert:t_('Ignorieren')};
+const icon=b=>b.type==='note'?'':b.type==='sum'?'<i class="ic">∑</i>':b.type==='todo'?'<i class="ic">✓</i>':`<i class="dot st-${esc(b.status)}"></i>`;
+function todoCount(b){const c={offen:0,arbeit:0,erledigt:0,ignoriert:0};for(const i of b.items||[])c[i.st]=(c[i.st]||0)+1;return c}
+function closedHTML(b){
+  const n=b.count||0;let meta,sum;
+  if(b.type==='note'){meta=t_('Notiz');sum=(b.note||'').trim().replace(/\s*\n\s*/g,' · ')||t_('Leere Notiz')}
+  else if(b.type==='sum'){meta=t_('Zusammenfassung · aktualisiert sich selbst');sum=plain(b.text)||t_('Noch leer. Aufklappen und „Aktualisieren“ klicken.')}
+  else if(b.type==='todo'){const c=todoCount(b);meta=`To-do · ${c.offen} ${t_('offen')} · ${c.arbeit} ${t_('in Arbeit')} · ${c.erledigt} ${t_('erledigt')}`;sum=(b.items||[]).filter(i=>i.st==='offen'||i.st==='arbeit').slice(0,3).map(i=>(i.st==='arbeit'?'◐ ':'○ ')+i.t).join('\n')||t_('Keine offenen Aufgaben.')}
+  else{meta=`${t_('Gespräch')} · ${n?Math.ceil(n/2)+' '+(n>2?t_('Runden'):t_('Runde')):t_('leer')} · ${ST[b.status]||''}`;sum=b.summary||t_('Noch kein Gespräch. Doppelklick zum Aufklappen.')}
+  return `<div class="bh">${icon(b)}<b>${esc(b.title)}</b></div><p class="sum">${esc(sum)}</p><div class="meta">${esc(meta)}</div><button class="hd" data-s="t" title="Ziehen: mit anderem Block verbinden · Klicken: Vertiefung oben abzweigen" aria-label="Verbinden oder Vertiefung oben abzweigen">+</button><button class="hd" data-s="r" title="Ziehen: mit anderem Block verbinden · Klicken: Vertiefung rechts abzweigen" aria-label="Verbinden oder Vertiefung rechts abzweigen">+</button><button class="hd" data-s="b" title="Ziehen: mit anderem Block verbinden · Klicken: Vertiefung unten abzweigen" aria-label="Verbinden oder Vertiefung unten abzweigen">+</button><button class="hd" data-s="l" title="Ziehen: mit anderem Block verbinden · Klicken: Vertiefung links abzweigen" aria-label="Verbinden oder Vertiefung links abzweigen">+</button><i class="rz" title="Breite ziehen"></i>`;
+}
+function ctxHTML(b){
+  const ln=linksOf(b.id).map(l=>{const o=S.blocks.get(l.a===b.id?l.b:l.a);return o?`<a data-go="${esc(o.id)}" title="${l.label?esc(l.label):'Verbindung'}">${esc(o.title)}</a>`:''}).filter(Boolean);
+  const bg=S.blocks.size-1-ln.length;
+  return `<span>Verbunden:</span>${ln.length?ln.join(''):'<span>noch keine</span>'}<span>· ${t_('Hintergrund')}: ${bg>0?bg+' '+(bg===1?t_('Block'):t_('Blöcke')):t_('keiner')}</span>`;
+}
+function buildOpen(el,b){
+  el._mode='open';
+  const note=b.type==='note',chat=b.type==='chat',spec=b.type==='sum'||b.type==='todo';
+  el.innerHTML=`<div class="oh" title="Hier greifen zum Verschieben"><span class="grip" aria-hidden="true">⠿</span><input class="ti" value="${esc(b.title)}" aria-label="Titel">${!chat?'':`<select class="st" aria-label="Status">${Object.entries(ST).map(([k,v])=>`<option value="${k}"${k===b.status?' selected':''}>${v}</option>`).join('')}</select>`}<button class="sz" title="Größer oder kleiner" aria-label="Größe umschalten">⤢</button><button class="dl">Löschen</button><button class="cl pri" title="Zuklappen (Esc)">Zuklappen</button></div><div class="ctx">${ctxHTML(b)}</div>${spec?`<div class="spec"></div>${b.type==='todo'?'<form class="tadd"><input class="tin" placeholder="Eigenes To-do hinzufügen …" aria-label="Eigenes To-do"><button>Hinzufügen</button></form>':''}<div class="sfoot"><span class="gen"></span><button class="rg">Aktualisieren</button></div>`:note?`<textarea class="notetx" placeholder="Notiz, Vorgabe, Fakten … Alles hier kennt Claude in verbundenen Gesprächen." aria-label="Notiztext">${esc(b.note)}</textarea>`:`<div class="msgs" aria-live="polite"><p class="intro">Lade Gespräch …</p></div><form class="cmp"><textarea class="inp" rows="1" placeholder="Nachricht an Claude …" aria-label="Nachricht"></textarea><button class="pri snd">Senden</button></form>`}<button class="hd" data-s="t" title="Ziehen: mit anderem Block verbinden · Klicken: Vertiefung oben abzweigen" aria-label="Verbinden oder Vertiefung oben abzweigen">+</button><button class="hd" data-s="r" title="Ziehen: mit anderem Block verbinden · Klicken: Vertiefung rechts abzweigen" aria-label="Verbinden oder Vertiefung rechts abzweigen">+</button><button class="hd" data-s="b" title="Ziehen: mit anderem Block verbinden · Klicken: Vertiefung unten abzweigen" aria-label="Verbinden oder Vertiefung unten abzweigen">+</button><button class="hd" data-s="l" title="Ziehen: mit anderem Block verbinden · Klicken: Vertiefung links abzweigen" aria-label="Verbinden oder Vertiefung links abzweigen">+</button><i class="rz" title="Größe ziehen"></i>`;
+  const q=s=>el.querySelector(s);
+  q('.ti').onchange=e=>{const v=e.target.value.trim();if(v){b.title=v;touch(b);renderSide();refreshCtx()}};
+  q('.ti').onkeydown=e=>{if(e.key==='Enter'){e.target.blur();(q('.inp')||q('.notetx'))?.focus()}};
+  if(chat)q('.st').onchange=e=>{b.status=e.target.value;touch(b);renderSide()};
+  q('.sz').onclick=()=>{if(b.ow){delete b.ow;delete b.oh;touch(b);el.style.width=el.style.height='';S.big.delete(b.id)}else S.big.has(b.id)?S.big.delete(b.id):S.big.add(b.id);el.classList.toggle('big',S.big.has(b.id));saveOpen();renderLinks();ensureVisible(b.id)};
+  q('.dl').onclick=()=>removeBlock(b.id);
+  q('.cl').onclick=()=>closeBlock(b.id);
+  q('.ctx').onclick=e=>{const a=e.target.closest('[data-go]');if(a)openBlock(a.dataset.go)};
+  if(spec){
+    fillSpec(b.id);q('.rg').onclick=()=>b.type==='sum'?genSummary(b):genTodos(b);
+    if(b.type==='todo'){
+      q('.tadd').onsubmit=e=>{e.preventDefault();const v=q('.tin').value.trim();if(!v)return;(b.items=b.items||[]).unshift({id:uid(),t:v,st:'offen',src:'eigenes',manual:true});q('.tin').value='';touch(b);fillSpec(b.id);renderSide()};
+      q('.spec').onchange=e=>{const row=e.target.closest('.trow');if(!row)return;const it=(b.items||[]).find(i=>i.id===row.dataset.i);if(!it)return;it.st=e.target.type==='checkbox'?(e.target.checked?'erledigt':'offen'):e.target.value;it.manual=true;touch(b);fillSpec(b.id)};
+    }
+  }
+  else if(note){let nt;q('.notetx').oninput=e=>{b.note=e.target.value;clearTimeout(nt);nt=setTimeout(()=>{touch(b);scheduleAuto()},800)}}
+  else{
+    q('.cmp').onsubmit=e=>{e.preventDefault();S.ctrls.has(b.id)?S.ctrls.get(b.id).abort():send(b.id)};
+    q('.inp').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(b.id)}};
+    q('.inp').oninput=e=>{e.target.style.height='auto';e.target.style.height=Math.min(180,e.target.scrollHeight)+'px'};
+    getChat(b.id).then(()=>{renderMsgs(b.id);renderLinks()});
+  }
+}
+function refreshCtx(){for(const id of S.open){const el=elOf(id),b=S.blocks.get(id);const c=el?.querySelector('.ctx');if(c&&b)c.innerHTML=ctxHTML(b)}}
+function renderBlocks(){
+  const seen=new Set();
+  for(const b of S.blocks.values()){
+    seen.add(b.id);let el=elOf(b.id);const open=S.open.has(b.id);
+    if(!el){el=document.createElement('div');el.dataset.id=b.id;world.appendChild(el);if(fresh.has(b.id)){fresh.delete(b.id);el.style.transformOrigin='top left';requestAnimationFrame(()=>anim(el,[{opacity:0,transform:'scale(0.96)'},{opacity:1,transform:'none'}],{duration:200}))}}
+    el.className='blk'+(b.type==='note'?' note':b.type==='sum'?' sumb':b.type==='todo'?' todob':'')+(b.status==='erledigt'&&!open?' done':'')+(b.id===S.sel?' sel':'')+(open?' open':'')+(open&&S.big.has(b.id)?' big':'');
+    el.style.left=b.x+'px';el.style.top=b.y+'px';
+    el.style.width=open?(b.ow?b.ow+'px':''):(b.cw?b.cw+'px':'');el.style.height=open&&b.oh?b.oh+'px':'';
+    if(open){if(el._mode!=='open')buildOpen(el,b);else{const st=el.querySelector('.st');if(st&&document.activeElement!==st)st.value=b.status}}
+    else{el._mode='c';el.innerHTML=closedHTML(b)}
+  }
+  world.querySelectorAll('.blk').forEach(e=>{if(!seen.has(e.dataset.id))e.remove()});
+  refreshCtx();renderLinks();renderSide();
+  const em=$('#empty');
+  if(!S.board)return;
+  if(S.blocks.size||!S.loaded)em.hidden=S.loaded||!!S.blocks.size;
+  if(!S.blocks.size&&S.loaded){em.hidden=false;em.innerHTML=`<div><h1>Leere Fläche</h1><p>Doppelklick irgendwo auf die Fläche oder der rote Knopf unten links legt den ersten Block an.</p><button class="pri" id="first">Ersten Gesprächsblock anlegen</button></div>`}
+}
+function sides(id){const b=S.blocks.get(id),w=wOf(id),h=hOf(id);return{l:{x:b.x,y:b.y+h/2,nx:-1,ny:0},r:{x:b.x+w,y:b.y+h/2,nx:1,ny:0},t:{x:b.x+w/2,y:b.y,nx:0,ny:-1},b:{x:b.x+w/2,y:b.y+h,nx:0,ny:1},cx:b.x+w/2,cy:b.y+h/2,w,h}}
+function curve(p,q){const d=Math.max(40,Math.min(220,Math.hypot(q.x-p.x,q.y-p.y)/2.2));const c1={x:p.x+p.nx*d,y:p.y+p.ny*d},c2={x:q.x+q.nx*d,y:q.y+q.ny*d};return{d:`M${p.x},${p.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${q.x},${q.y}`,mx:(p.x+3*c1.x+3*c2.x+q.x)/8,my:(p.y+3*c1.y+3*c2.y+q.y)/8}}
+function pathD(a,b){const A=sides(a.id),B=sides(b.id),dx=B.cx-A.cx,dy=B.cy-A.cy,gx=Math.abs(dx)-(A.w+B.w)/2,gy=Math.abs(dy)-(A.h+B.h)/2;let p,q;
+  let sa,sb;if(gx>=gy){sa=dx>=0?'r':'l';sb=dx>=0?'l':'r'}else{sa=dy>=0?'b':'t';sb=dy>=0?'t':'b'}return{...curve(A[sa],B[sb]),sa,sb}}
+function markUsed(){const want=new Set();for(const l of S.links.values()){const a=S.blocks.get(l.a),b=S.blocks.get(l.b);if(!a||!b)continue;const p=pathD(a,b);want.add(l.a+'|'+p.sa);want.add(l.b+'|'+p.sb)}
+  world.querySelectorAll('.blk').forEach(el=>el.querySelectorAll(':scope>.hd').forEach(h=>h.classList.toggle('used',want.has(el.dataset.id+'|'+h.dataset.s))))}
+function renderLinks(){
+  world.querySelectorAll('.lbl').forEach(e=>e.remove());
+  let h='',lb='';
+  for(const l of S.links.values()){const a=S.blocks.get(l.a),b=S.blocks.get(l.b);if(!a||!b)continue;const p=pathD(a,b);const sel=l.id===S.selLink?' sel':'';h+=`<path class="ln${sel}" d="${p.d}"/><path class="hit" data-id="${esc(l.id)}" d="${p.d}"/>`;if(l.label)lb+=`<div class="lbl${sel}" data-id="${esc(l.id)}" style="left:${p.mx}px;top:${p.my}px">${esc(l.label)}</div>`}
+  svg.innerHTML=h+'<path class="tmp" id="tmp" d=""/>';
+  markUsed();
+  world.insertAdjacentHTML('beforeend',lb);
+}
+
+/* ---------- data ops ---------- */
+function mkBlock(type,title,x,y){const id0=uid();fresh.add(id0);const b={id:id0,board:S.board,type,title,x:Math.round(x),y:Math.round(y),status:'offen',summary:'',note:'',count:0,updated:Date.now()};S.blocks.set(b.id,b);put('blocks',b);return b}
+function mkLink(a,b,label='',auto=true){for(const l of S.links.values())if((l.a===a&&l.b===b)||(l.a===b&&l.b===a)){toast('Diese Blöcke sind schon verbunden');return null}const l={id:uid(),board:S.board,a,b,label,auto};S.links.set(l.id,l);put('links',l);return l}
+function touch(b){b.updated=Date.now();put('blocks',b)}
+function linksOf(id){return[...S.links.values()].filter(l=>l.a===id||l.b===id)}
+function branch(pid,title,label=t_('Vertiefung'),side='r'){const p=S.blocks.get(pid);const w=wOf(pid),h=hOf(pid);const kids=linksOf(pid).filter(l=>l.a===pid).length;let x,y;
+  if(side==='l'){x=p.x-W-150;y=p.y+kids*170}else if(side==='b'){x=p.x+kids*300;y=p.y+h+110}else if(side==='t'){x=p.x+kids*300;y=p.y-110-130}else{x=p.x+w+150;y=p.y+kids*170}
+  const b=mkBlock('chat',title||t_('Neue Vertiefung'),x,y);mkLink(pid,b.id,label);renderBlocks();return b}
+async function removeBlock(id){const b=S.blocks.get(id);if(!b)return;if(!await ask(L==='en'?`Delete “${b.title}” with all its connections${b.type==='chat'?' and the conversation':''}? This cannot be undone.`:`„${b.title}“ mit allen Verbindungen${b.type==='chat'?' und dem Gesprächsverlauf':''} löschen? Das lässt sich nicht rückgängig machen.`))return;S.ctrls.get(id)?.abort();for(const l of linksOf(id)){S.links.delete(l.id);del('links',l.id)}S.blocks.delete(id);del('blocks',id);if(b.type==='chat'){S.chats.delete(id);del('chats',id)}S.open.delete(id);S.big.delete(id);saveOpen();if(S.sel===id)S.sel=null;renderBlocks()}
+function openBlock(id,editTitle){
+  if(!S.blocks.has(id))return;const el0=elOf(id),was=el0&&el0._mode==='c'?{w:el0.offsetWidth,h:el0.offsetHeight}:null;if(S.overview){const o=S.overview;S.overview=null;resetOv();o.open.forEach(x=>S.blocks.has(x)&&S.open.add(x))}S.open.add(id);saveOpen();S.sel=id;renderBlocks();front(id);
+  {const el=elOf(id);if(el&&was){el.getAnimations().forEach(a=>a.cancel());const W2=el.offsetWidth,H2=el.offsetHeight;anim(el,[{clipPath:`inset(0 ${Math.max(0,W2-was.w)}px ${Math.max(0,H2-was.h)}px 0 round 12px)`},{clipPath:'inset(-60px round 12px)'}],{duration:260});el.querySelectorAll('.oh,.ctx,.msgs,.cmp,.notetx').forEach(c=>anim(c,[{opacity:0},{opacity:1}],{duration:200,delay:40,fill:'backwards'}))}}
+  requestAnimationFrame(()=>{renderLinks();ensureVisible(id);const el=elOf(id);if(!el)return;if(editTitle){const t=el.querySelector('.ti');t.focus();t.select()}else(el.querySelector('.inp')||el.querySelector('.notetx'))?.focus({preventScroll:true})});
+}
+function closeBlock(id){S.ctrls.get(id)?.abort();S.open.delete(id);saveOpen();renderBlocks();const el=elOf(id);if(el){el.getAnimations().forEach(a=>a.cancel());el.style.transformOrigin='top left';anim(el,[{opacity:.5,transform:'scale(0.98)'},{opacity:1,transform:'none'}],{duration:180})}}
+
+/* ---------- boards ---------- */
+async function loadBoards(){
+  if(!db){S.boards=[];S.loaded=true;showNoBoards();return}
+  try{const s=await timeout(db.collection('boards').get(),10000);S.boards=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.order||0)-(b.order||0));S.loaded=true}
+  catch(e){$('#empty').innerHTML=`<div><h1>Flächen nicht erreichbar</h1><p>Die gespeicherten Daten konnten gerade nicht geladen werden. Lade die Seite später neu.</p></div>`;return}
+  if(!S.boards.length){showNoBoards();return}
+  const last=ls.get('board',null);openBoard(S.boards.some(b=>b.id===last)?last:S.boards[0].id);
+}
+function showNoBoards(){renderTabs();$('#empty').hidden=false;$('#empty').innerHTML=`<div><h1>Willkommen bei Tavlo</h1><p>Eine Fläche ist wie ein Tisch für ein Thema. Darauf legst du Gespräche als Blöcke ab und verbindest sie.</p><button class="pri" id="firstBoard">Erste Fläche anlegen</button> <button id="demoBoard">Beispiel-Fläche ansehen</button>${WEB?`<p class="tip">${L==='en'?'Runs entirely in your browser. To chat with Claude, add your own Anthropic API key under Settings (⚙).':'Läuft komplett in deinem Browser. Um mit Claude zu chatten, trage unter Einstellungen (⚙) deinen eigenen Anthropic-API-Schlüssel ein.'}</p>`:''}</div>`}
+async function openBoard(id){
+  for(const c of S.ctrls.values())c.abort();
+  S.overview=null;resetOv();S.board=id;S.sel=null;S.selLink=null;S.blocks.clear();S.links.clear();S.open.clear();S.big.clear();ls.set('board',id);S.loaded=false;
+  $('#linkp').hidden=true;renderTabs();renderBlocks();$('#empty').hidden=false;$('#empty').innerHTML='<div><h1>Lade Fläche …</h1></div>';
+  if(db){try{const[bs,lk]=await timeout(Promise.all([db.collection('blocks').where('board','==',id).get(),db.collection('links').where('board','==',id).get()]),10000);if(S.board!==id)return;bs.docs.forEach(d=>S.blocks.set(d.id,{...d.data(),id:d.id}));lk.docs.forEach(d=>S.links.set(d.id,{...d.data(),id:d.id}))}catch(e){toast('Fläche konnte nicht vollständig geladen werden')}}
+  const o=ls.get('open:'+id,{o:[],b:[]});o.o.forEach(x=>S.blocks.has(x)&&S.open.add(x));o.b.forEach(x=>S.big.add(x));
+  S.loaded=true;renderBlocks();
+  const v=ls.get('view:'+id,null);if(v){S.view=v;applyView()}else requestAnimationFrame(fit);
+  requestAnimationFrame(renderLinks);
+}
+function addBoard(){const b={id:uid(),name:t_('Neue Fläche'),order:Date.now(),created:Date.now()};S.boards.push(b);put('boards',b);openBoard(b.id).then(()=>renameBoard(b.id))}
+function renameBoard(id){const b=S.boards.find(x=>x.id===id);const tab=$(`.tab[data-id="${CSS.escape(id)}"]`);if(!b||!tab)return;tab.innerHTML=`<input value="${esc(b.name)}" aria-label="Name der Fläche">`;const i=tab.querySelector('input');i.focus();i.select();const fin=ok=>{if(i.dataset.d)return;i.dataset.d=1;const v=i.value.trim();if(ok&&v&&v!==b.name){b.name=v;put('boards',b)}renderTabs()};i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')fin(true);if(e.key==='Escape')fin(false)};i.onblur=()=>fin(true);i.onclick=e=>e.stopPropagation()}
+async function removeBoard(id){const b=S.boards.find(x=>x.id===id);if(!await ask(L==='en'?`Delete the board “${b.name}” with all blocks, connections and conversations?`:`Fläche „${b.name}“ mit allen Blöcken, Verbindungen und Gesprächen löschen?`))return;for(const x of S.blocks.values()){del('blocks',x.id);if(x.type==='chat')del('chats',x.id)}for(const l of S.links.values())del('links',l.id);del('boards',id);S.boards=S.boards.filter(x=>x.id!==id);if(S.boards.length)openBoard(S.boards[0].id);else{S.board=null;S.blocks.clear();S.links.clear();S.open.clear();renderBlocks();showNoBoards()}}
+
+$('#tabs').addEventListener('click',e=>{const t=e.target.closest('.tab');if(!t)return;if(e.target.dataset.x){removeBoard(t.dataset.id);return}if(t.dataset.id!==S.board)openBoard(t.dataset.id)});
+$('#tabs').addEventListener('dblclick',e=>{const t=e.target.closest('.tab');if(t)renameBoard(t.dataset.id)});
+$('#addBoard').onclick=addBoard;
+document.addEventListener('click',e=>{if(e.target.id==='firstBoard')addBoard();if(e.target.id==='demoBoard')loadDemos();if(e.target.id==='first'){const r=cv.getBoundingClientRect();const p=toWorld(r.left+r.width/2-230,r.top+r.height/2-260);const b=mkBlock('chat',t_('Hauptthema'),p.x,p.y);openBlock(b.id)}});
+const mobile=()=>matchMedia('(max-width:760px)').matches;
+function setSide(show){const m=$('#main');if(m.classList.contains('noside')!==show)return;const w=$('#side').offsetWidth||240;m.classList.toggle('noside',!show);stopGlide();S.view.x+=show?-w:w;applyView();ls.set('side',show)}
+$('#sideBtn').title='Blockliste ein- oder ausblenden';
+$('#sideBtn').onclick=()=>{if(mobile())$('#side').classList.toggle('open');else setSide($('#main').classList.contains('noside'))};
+$('#hideSide').onclick=()=>setSide(false);
+$('#showSide').onclick=()=>setSide(true);
+if(ls.get('side',true)===false&&!mobile())$('#main').classList.add('noside');
+$('#list').addEventListener('click',e=>{const li=e.target.closest('.li');if(!li)return;select(li.dataset.id);centerOn(li.dataset.id);front(li.dataset.id);$('#side').classList.remove('open')});
+$('#list').addEventListener('dblclick',e=>{const li=e.target.closest('.li');if(li)openBlock(li.dataset.id)});
+
+/* ---------- selection ---------- */
+function select(id){S.sel=id;S.selLink=null;$('#linkp').hidden=true;world.querySelectorAll('.blk').forEach(e=>e.classList.toggle('sel',e.dataset.id===id));renderLinks();renderSide()}
+function selectLink(id){S.selLink=id;S.sel=null;world.querySelectorAll('.blk.sel').forEach(e=>e.classList.remove('sel'));renderLinks();showLinkPanel()}
+function showLinkPanel(){
+  const l=S.links.get(S.selLink),p=$('#linkp');if(!l){p.hidden=true;return}
+  const opts=sel=>[...S.blocks.values()].map(b=>`<option value="${esc(b.id)}"${b.id===sel?' selected':''}>${esc(b.title)}</option>`).join('');
+  const auto=l.auto!==false;const own=!auto&&!!l.label&&!ALL.includes(l.label);
+  const lopts=`<option value="__auto"${auto?' selected':''}>${t_('Automatisch')}${auto&&l.label?': '+esc(l.label):' '+t_('(Claude benennt)')}</option><option value=""${!auto&&!l.label?' selected':''}>Ohne Beschriftung</option>`+LABELS.map(([g,xs])=>`<optgroup label="${esc(g)}">${xs.map(x=>`<option${!auto&&x===l.label?' selected':''}>${esc(x)}</option>`).join('')}</optgroup>`).join('')+`<option value="__own"${own?' selected':''}>Eigene Beschriftung …</option>`;
+  p.innerHTML=`<label>Beschriftung<select id="ls">${lopts}</select></label><label id="llw"${own?'':' hidden'}>Eigene<input id="ll" value="${own?esc(l.label):''}" placeholder="Beschriftung eingeben"></label><label>Verbindet<select id="la">${opts(l.a)}</select></label><label>mit<select id="lb">${opts(l.b)}</select></label><button id="ldel">Verbindung lösen</button><button id="lok" class="pri">Fertig</button>`;
+  if(p.hidden){p.hidden=false;anim(p,[{opacity:0,transform:'translate(-50%,8px)'},{opacity:1,transform:'translate(-50%,0)'}],{duration:180})}
+  const upd=()=>{const a=$('#la').value,b=$('#lb').value;if(a===b){toast('Ein Block kann nicht mit sich selbst verbunden werden');showLinkPanel();return}l.a=a;l.b=b;const s=$('#ls').value;if(s==='__auto'){if(l.auto===false){l.auto=true;autoLabel(S.blocks.get(l.a))}}else{l.auto=false;l.label=s==='__own'?$('#ll').value.trim():s}put('links',l);renderLinks();refreshCtx()};
+  $('#ls').onchange=()=>{const o=$('#ls').value==='__own';$('#llw').hidden=!o;if(o)$('#ll').focus();else upd()};
+  $('#ll').onchange=upd;$('#la').onchange=upd;$('#lb').onchange=upd;$('#ll').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){upd();closeLinkPanel()}};
+  $('#ldel').onclick=()=>{S.links.delete(l.id);del('links',l.id);closeLinkPanel();refreshCtx()};$('#lok').onclick=()=>{upd();closeLinkPanel()};
+}
+function closeLinkPanel(){S.selLink=null;$('#linkp').hidden=true;renderLinks()}
+
+/* ---------- menu ---------- */
+function showMenu(cx,cy,wp){
+  const m=$('#menu');m.innerHTML=`<button data-t="chat"><i class="dot st-offen"></i>Gespräch</button><button data-t="note"><i class="nt" style="width:9px;height:9px;border:1.5px dashed var(--mute);border-radius:2px"></i>Notiz</button><button data-t="sum"><i class="ic">∑</i>Zusammenfassung<small>automatisch</small></button><button data-t="todo"><i class="ic">✓</i>To-do-Liste<small>automatisch</small></button><button disabled><i class="dot"></i>Quelle<small>Version 2</small></button><button data-demo="1"><i class="dot"></i>Beispiel-Fläche laden</button>`;
+  m.hidden=false;const r=m.getBoundingClientRect();m.style.left=Math.min(cx,innerWidth-r.width-8)+'px';m.style.top=Math.min(cy,innerHeight-r.height-8)+'px';m.style.transformOrigin='top left';anim(m,[{opacity:0,transform:'scale(0.97)'},{opacity:1,transform:'none'}],{duration:150});
+  m.onclick=e=>{if(e.target.closest('[data-demo]')){hideMenu();loadDemos();return}const b=e.target.closest('button[data-t]');if(!b)return;hideMenu();const t=b.dataset.t;const nb=mkBlock(t,{note:t_('Neue Notiz'),sum:t_('Zusammenfassung'),todo:'To-dos'}[t]||t_('Neues Gespräch'),wp.x,wp.y);if(t==='todo')nb.items=[];openBlock(nb.id,t!=='sum'&&t!=='todo');if(t==='sum')genSummary(nb,true);if(t==='todo')genTodos(nb,true)};
+}
+const hideMenu=()=>$('#menu').hidden=true;
+$('#fab').onclick=e=>{e.stopPropagation();if(!S.board){addBoard();return}const r=cv.getBoundingClientRect();showMenu(r.left+80,r.bottom-150,toWorld(r.left+r.width/2-230,r.top+r.height/2-260))};
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#menu')&&e.target.id!=='fab')hideMenu()});
+
+/* ---------- canvas pointer ---------- */
+let drag=null,lastTap={t:0,id:null,x:0,y:0};
+cv.addEventListener('pointerdown',e=>{
+  if(e.button===0&&!e.target.closest('#zoom,#fab,#linkp'))stopGlide();
+  if(e.button!==0||e.target.closest('#zoom,#fab,#showSide,#linkp,#empty button'))return;
+  const hd=e.target.closest('.hd'),blk=e.target.closest('.blk'),lk=e.target.closest('.lbl,.hit');
+  if(lk){selectLink(lk.dataset.id);return}
+  if(!S.board)return;
+  if(blk)front(blk.dataset.id);
+  const rz=e.target.closest('.rz');
+  if(rz&&blk){const op=blk.classList.contains('open');drag={t:'size',id:blk.dataset.id,el:blk,open:op,sx:e.clientX,sy:e.clientY,sw:blk.offsetWidth,sh:blk.offsetHeight,moved:false};cv.setPointerCapture(e.pointerId);return}
+  if(blk&&blk.classList.contains('open')&&!hd){
+    if(!e.target.closest('.oh,.ctx')||e.target.closest('select,button,textarea,a'))return;
+    const ti=e.target.closest('.ti');if(ti){if(document.activeElement===ti)return;e.preventDefault()}
+  }
+  if(hd){drag={t:'link',from:blk.dataset.id,side:hd.dataset.s||'r',sx:e.clientX,sy:e.clientY};cv.classList.add('linking')}
+  else if(blk){const b=S.blocks.get(blk.dataset.id);drag={t:'move',id:b.id,sx:e.clientX,sy:e.clientY,ox:b.x,oy:b.y,el:blk,open:blk.classList.contains('open'),ti:e.target.closest('.ti')}}
+  else{drag={t:'pan',sx:e.clientX,sy:e.clientY,ox:S.view.x,oy:S.view.y};cv.classList.add('panning')}
+  drag.moved=false;cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Math.abs(dx)+Math.abs(dy)<5)return;drag.moved=true;
+  if(drag.t==='pan'){S.view.x=drag.ox+dx;S.view.y=drag.oy+dy;applyView()}
+  else if(drag.t==='move'){if(!drag.lift){drag.lift=1;drag.el.classList.add('dragging')}const b=S.blocks.get(drag.id);b.x=Math.round(drag.ox+dx/S.view.s);b.y=Math.round(drag.oy+dy/S.view.s);drag.el.style.left=b.x+'px';drag.el.style.top=b.y+'px';renderLinks()}
+  else if(drag.t==='size'){const w=Math.round(Math.min(1400,Math.max(drag.open?320:180,drag.sw+dx/S.view.s)));drag.el.style.width=w+'px';drag.w=w;if(drag.open){const h=Math.round(Math.min(1200,Math.max(260,drag.sh+dy/S.view.s)));drag.el.style.height=h+'px';drag.h=h}renderLinks()}
+  else if(drag.t==='link'){const a=sides(drag.from)[drag.side],p=toWorld(e.clientX,e.clientY);const t=$('#tmp');if(t)t.setAttribute('d',curve(a,{x:p.x,y:p.y,nx:0,ny:0}).d)}
+});
+cv.addEventListener('pointerup',e=>{
+  if(!drag)return;const d=drag;drag=null;cv.classList.remove('panning','linking');d.el?.classList.remove('dragging');
+  if(d.t==='size'){if(d.moved){const b=S.blocks.get(d.id);if(d.open){b.ow=d.w;b.oh=d.h;S.big.delete(d.id);d.el.classList.remove('big');saveOpen()}else b.cw=d.w;touch(b)}return}
+  if(d.t==='link'){
+    if(d.moved){const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.blk');if(t&&t.dataset.id!==d.from){const l=mkLink(d.from,t.dataset.id);renderLinks();refreshCtx();if(l){selectLink(l.id);autoLabel(S.blocks.get(d.from))}}else renderLinks()}
+    else{const nb=branch(d.from,undefined,t_('Vertiefung'),d.side);openBlock(nb.id,true)}
+    return;
+  }
+  const now=Date.now();
+  if(d.t==='move'){if(d.moved){touch(S.blocks.get(d.id));return}if(d.open){select(d.id);if(d.ti){d.ti.focus();const n=d.ti.value.length;d.ti.setSelectionRange(n,n)}return}if(now-lastTap.t<400&&lastTap.id===d.id){lastTap.t=0;openBlock(d.id);return}lastTap={t:now,id:d.id};select(d.id);return}
+  if(!d.moved){if(now-lastTap.t<400&&lastTap.id==='bg'&&Math.abs(e.clientX-lastTap.x)<20&&Math.abs(e.clientY-lastTap.y)<20){lastTap.t=0;const p=toWorld(e.clientX,e.clientY);showMenu(e.clientX,e.clientY,{x:p.x-W/2,y:p.y-40});return}lastTap={t:now,id:'bg',x:e.clientX,y:e.clientY};if(S.sel)select(null);if(S.selLink)closeLinkPanel();if(document.activeElement&&world.contains(document.activeElement))document.activeElement.blur()}
+});
+cv.addEventListener('pointercancel',()=>{drag?.el?.classList.remove('dragging');drag=null;cv.classList.remove('panning')});
+cv.addEventListener('wheel',e=>{if(e.target.closest('#linkp'))return;stopGlide();if(!e.ctrlKey&&e.target.closest('.msgs,.notetx,.inp'))return;e.preventDefault();const mouse=e.ctrlKey||(e.deltaX===0&&Number.isInteger(e.deltaY)&&Math.abs(e.deltaY)>=40);if(mouse)zoomAt(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)),e.clientX,e.clientY);else{S.view.x-=e.deltaX;S.view.y-=e.deltaY;applyView()}},{passive:false});
+$('#zi').onclick=()=>zoomAt(1.25,null,null,true);$('#zo').onclick=()=>zoomAt(1/1.25,null,null,true);function toggleOverview(){
+  const b=$('#zf');
+  if(!S.overview){S.overview={open:[...S.open],view:{...S.view}};S.open.clear();renderBlocks();requestAnimationFrame(()=>{fit(true);renderLinks()});b.classList.add('on');b.textContent='Zurück';b.title='Zur vorherigen Ansicht mit den aufgeklappten Blöcken'}
+  else{const o=S.overview;S.overview=null;S.open=new Set(o.open.filter(id=>S.blocks.has(id)));renderBlocks();glideTo(o.view);requestAnimationFrame(renderLinks);resetOv()}
+}
+function resetOv(){const b=$('#zf');b.classList.remove('on');b.textContent='Gesamtansicht';b.title='Alle Blöcke zuklappen und die ganze Fläche zeigen'}
+$('#zf').onclick=toggleOverview;
+function moveAll(target){
+  stopGlide();world.classList.add('arranging');
+  for(const[id,p]of target){const b=S.blocks.get(id);if(!b)continue;const dx=b.x-p.x,dy=b.y-p.y;if(!dx&&!dy)continue;b.x=p.x;b.y=p.y;put('blocks',b);const el=elOf(id);if(el){el.style.left=p.x+'px';el.style.top=p.y+'px';anim(el,[{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:380,easing:'cubic-bezier(0.77,0,0.175,1)'})}}
+  setTimeout(()=>{renderLinks();world.classList.remove('arranging');fit(true)},400);
+}
+function arrange(silent){
+  const bs=[...S.blocks.values()];if(bs.length<2){toast('Zum Anordnen braucht es mindestens zwei Blöcke');return}
+  const hasChat=bs.some(b=>b.type==='chat'),side=bs.filter(b=>hasChat&&b.type!=='chat').map(b=>b.id),sideSet=new Set(side);
+  const ids=new Set(bs.filter(b=>!sideSet.has(b.id)).map(b=>b.id)),down=new Map(),adj=new Map(),indeg=new Map();
+  for(const id of ids){down.set(id,[]);adj.set(id,[]);indeg.set(id,0)}
+  for(const l of S.links.values()){if(!ids.has(l.a)||!ids.has(l.b))continue;down.get(l.a).push(l.b);adj.get(l.a).push(l.b);adj.get(l.b).push(l.a);indeg.set(l.b,indeg.get(l.b)+1)}
+  const order=[...ids].sort(),roots=[...order.filter(id=>indeg.get(id)===0),...order];
+  const seen=new Set(),child=new Map(),depth=new Map(),forest=[];
+  for(const r of roots){if(seen.has(r))continue;forest.push(r);seen.add(r);depth.set(r,0);const q=[r];
+    while(q.length){const n=q.shift(),ch=[];for(const m of[...new Set([...down.get(n),...adj.get(n)])].sort())if(!seen.has(m)){seen.add(m);depth.set(m,depth.get(n)+1);ch.push(m);q.push(m)}child.set(n,ch)}}
+  const W_=new Map(),H_=new Map();for(const id of ids){W_.set(id,wOf(id));H_.set(id,hOf(id))}
+  const colW=[];for(const[id,d]of depth)colW[d]=Math.max(colW[d]||0,W_.get(id));
+  const colX=[];let acc=0;for(let d=0;d<colW.length;d++){colX[d]=acc;acc+=(colW[d]||W)+140}
+  const pos=new Map(),GAP=36;
+  const place=(n,y)=>{const ch=child.get(n)||[],h=H_.get(n),x=colX[depth.get(n)];if(!ch.length){pos.set(n,{x,y});return h}
+    let yy=y;for(const c of ch)yy+=place(c,yy)+GAP;const span=yy-GAP-y;const f=pos.get(ch[0]),l=ch[ch.length-1],mid=(f.y+pos.get(l).y+H_.get(l))/2;const py=Math.max(y,Math.round(mid-h/2));pos.set(n,{x,y:py});return Math.max(span,py+h-y)};
+  let y=0;for(const r of forest)y+=place(r,y)+80;
+  if(side.length){let nw=0;for(const id of side)nw=Math.max(nw,wOf(id));const nx=-(nw+140);
+    const want=side.map(id=>{const ys=[];for(const l of S.links.values()){const o=l.a===id?l.b:l.b===id?l.a:null;if(o&&pos.has(o))ys.push(pos.get(o).y+H_.get(o)/2)}return{id,t:ys.length?ys.reduce((a,b)=>a+b,0)/ys.length-hOf(id)/2:null}});
+    want.sort((a,b)=>(a.t??-1e9)-(b.t??-1e9));let cur=0;
+    for(const w of want){const yy=Math.max(w.t??0,cur);pos.set(w.id,{x:nx,y:Math.round(yy)});cur=yy+hOf(w.id)+GAP}}
+  const x0=Math.min(...bs.map(b=>b.x)),y0=Math.min(...bs.map(b=>b.y));
+  const prev=new Map(bs.map(b=>[b.id,{x:b.x,y:b.y}]));
+  const target=new Map([...pos].map(([id,p])=>[id,{x:Math.round(x0+p.x),y:Math.round(y0+p.y)}]));
+  if(silent){for(const[id,p]of target){const b=S.blocks.get(id);if(b){b.x=p.x;b.y=p.y;put('blocks',b)}}renderBlocks();return}
+  moveAll(target);
+  toast('Fläche angeordnet',{label:'Rückgängig',run:()=>moveAll(prev)});
+}
+$('#arr').onclick=()=>arrange();
+
+/* ---------- markdown (escaped first) ---------- */
+function md(s){
+  const code=[];let h=esc(s).replace(/```[\w-]*\n?([\s\S]*?)(```|$)/g,(_,c)=>{code.push(c);return`\u0000${code.length-1}\u0000`});
+  h=h.replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>');
+  const out=[];let list=null;
+  for(const blk of h.split(/\n{2,}/)){
+    let para=[];const flush=()=>{if(para.length){out.push('<p>'+para.join('<br>')+'</p>');para=[]}};
+    for(const ln of blk.split('\n')){
+      const hm=ln.match(/^#{1,4}\s+(.*)/),li=ln.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)/);
+      if(hm){flush();if(list){out.push('</ul>');list=null}out.push('<h4>'+hm[1]+'</h4>')}
+      else if(li){flush();if(!list){out.push('<ul>');list=1}out.push('<li>'+li[1]+'</li>')}
+      else if(/^\u0000\d+\u0000$/.test(ln.trim())){flush();if(list){out.push('</ul>');list=null}out.push(ln.trim())}
+      else{if(list){out.push('</ul>');list=null}if(ln.trim())para.push(ln)}
+    }
+    flush();if(list){out.push('</ul>');list=null}
+  }
+  return out.join('').replace(/\u0000(\d+)\u0000/g,(_,i)=>'<pre>'+code[i]+'</pre>');
+}
+const SUG=/\[\[\s*(?:ABZWEIGEN|BRANCH)\s*:\s*([^\]]+?)\s*\]\]/i;
+const strip=t=>t.replace(/\[\[\s*(?:ABZWEIGEN|BRANCH)[^\]]*\]\]?/gi,'').replace(/\[\[[^\]]*$/,'').trimEnd();
+
+/* ---------- chat ---------- */
+function renderMsgs(id){
+  const el=elOf(id),box=el?.querySelector('.msgs');if(!box)return;const c=S.chats.get(id),b=S.blocks.get(id);if(!c||!b)return;
+  if(!c.msgs.length){box.innerHTML=`<p class="intro">${t_('Schreib unten los.')} ${linksOf(id).length?t_('Die verbundenen Blöcke oben fließen in meine Antworten ein.'):t_('Verbinde den Block mit anderen, damit ihr Inhalt hier einfließt.')}</p>`;return}
+  box.innerHTML=c.msgs.map((m,i)=>m.r==='u'?`<div class="m u">${esc(m.t)}</div>`:`<div class="m a">${md(m.t)}</div>${m.sug&&!m.used?`<div class="sug">${t_('Vorschlag: eigenen Block abzweigen')} <button data-i="${i}">${L==='en'?'“'+esc(m.sug)+'” as a block':'„'+esc(m.sug)+'“ als Block'}</button></div>`:''}`).join('');
+  box.scrollTop=box.scrollHeight;
+}
+world.addEventListener('click',e=>{const sb=e.target.closest('.sug button');if(!sb)return;const id=sb.closest('.blk').dataset.id;const c=S.chats.get(id);const m=c.msgs[+sb.dataset.i];m.used=true;saveChat(id);const nb=branch(id,m.sug);renderMsgs(id);toast(L==='en'?`Block “${m.sug}” created and connected`:`Block „${m.sug}“ angelegt und verbunden`);void nb});
+
+async function transcript(id,max=14000){const c=await getChat(id);let t=c.msgs.map(m=>(m.r==='u'?P.user+': ':'Claude: ')+m.t).join('\n\n');if(t.length>max)t=P.cut+'\n'+t.slice(-max);return t}
+async function buildContext(b){
+  const board=S.boards.find(x=>x.id===S.board);
+  const linked=linksOf(b.id).map(l=>({o:S.blocks.get(l.a===b.id?l.b:l.a),label:l.label})).filter(x=>x.o);
+  const lids=new Set(linked.map(x=>x.o.id));
+  const bg=[...S.blocks.values()].filter(x=>x.id!==b.id&&!lids.has(x.id));
+  let ctx=P.ctx(board?.name||'',b.title);
+  if(linked.length){ctx+=P.linkedHead;for(const{o,label}of linked){ctx+=`\n### “${o.title}”${label?` (${P.conn}: ${label})`:''}\n`;ctx+=(await blockText(o))+'\n'}}
+  if(bg.length){ctx+=P.bgHead+bg.map(x=>`- “${x.title}”: ${shortText(x).slice(0,300)||P.empty}`).join('\n')+'\n'}
+  return ctx;
+}
+function history(msgs){const out=[];for(const m of msgs.slice(-40)){const role=m.r==='u'?'user':'assistant';if(out.length&&out[out.length-1].role===role)out[out.length-1].content+='\n\n'+m.t;else out.push({role,content:m.t})}while(out.length&&out[0].role!=='user')out.shift();return out}
+async function ensureSample(){if(sample)return sample;try{sample=await window.claude?.use?.('sample')}catch{}return sample}
+async function send(id){
+  const el=elOf(id),b=S.blocks.get(id);const inp=el?.querySelector('.inp');if(!inp||!b||S.ctrls.has(id))return;const text=inp.value.trim();if(!text)return;
+  const sm=await ensureSample();if(!sm){toast('Claude ist in dieser Ansicht nicht verfügbar');return}
+  const c=await getChat(id);
+  c.msgs.push({r:'u',t:text,ts:Date.now()});inp.value='';inp.style.height='';renderMsgs(id);{const us=el.querySelectorAll('.m.u');anim(us[us.length-1],[{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:180})}
+  const box=el.querySelector('.msgs');const bub=document.createElement('div');bub.className='m a';bub.textContent=t_('Denke nach …');box.appendChild(bub);anim(bub,[{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:180,delay:60,fill:'backwards'});box.scrollTop=box.scrollHeight;
+  const ctrl=new AbortController();S.ctrls.set(id,ctrl);const sb=el.querySelector('.snd');sb.textContent=t_('Stopp');
+  let partial='';
+  try{
+    const ctx=await buildContext(b);
+    const input=[{role:'user',content:ctx},{role:'assistant',content:P.ack},...history(c.msgs)];
+    const res=await sm(input,{signal:ctrl.signal,cache:false,onText:({text})=>{partial=text;if(bub.isConnected){bub.innerHTML=md(strip(text));if(box.scrollHeight-box.scrollTop-box.clientHeight<160)box.scrollTop=box.scrollHeight}}});
+    const raw=res.text||partial;const m=raw.match(SUG);
+    c.msgs.push({r:'a',t:strip(raw).trim(),ts:Date.now(),...(m?{sug:m[1].trim().slice(0,80)}:{})});
+    finishTurn(b,c);
+  }catch(e){
+    const p=e?.text||partial;
+    if(p){c.msgs.push({r:'a',t:strip(p).trim()+'\n\n*('+t_('abgebrochen')+')*',ts:Date.now()});finishTurn(b,c)}
+    else{c.msgs.pop();renderMsgs(id);const i2=elOf(id)?.querySelector('.inp');if(i2)i2.value=text;
+      const msg=e?.code==='not_granted'?t_('Claude-Zugriff wurde nicht freigegeben.'):e?.code==='no_key'?t_('Bitte zuerst in den Einstellungen deinen API-Schlüssel eintragen.'):e?.code==='bad_key'?t_('Der API-Schlüssel wurde abgelehnt. Bitte in den Einstellungen prüfen.'):e?.code==='rate_limited'?t_('Gerade zu viele Anfragen. Bitte kurz warten und erneut senden.'):e?.name==='AbortError'?t_('Abgebrochen.'):t_('Claude hat nicht geantwortet')+(e?.code?` (${e.code}${e.message?': '+e.message:''})`:'')+'. '+t_('Bitte erneut senden.');
+      const bx=elOf(id)?.querySelector('.msgs');if(bx){const er=document.createElement('div');er.className='m err';er.textContent=msg;bx.appendChild(er);bx.scrollTop=bx.scrollHeight}}
+  }finally{S.ctrls.delete(id);const s2=elOf(id)?.querySelector('.snd');if(s2)s2.textContent=t_('Senden')}
+}
+function finishTurn(b,c){b.count=c.msgs.length;if(b.status==='offen')b.status='arbeit';const st=elOf(b.id)?.querySelector('.st');if(st)st.value=b.status;renderMsgs(b.id);saveChat(b.id);touch(b);renderSide();summarize(b);scheduleAuto()}
+async function summarize(b){
+  const sm=await ensureSample();if(!sm)return;
+  try{const t=await transcript(b.id,9000);const r=await sm(P.sumChat(b.title,t),{modelTier:'quick',cache:false});const s=(r.text||'').replace(/\s+/g,' ').trim().slice(0,320);if(s&&S.blocks.has(b.id)){b.summary=s;put('blocks',b);if(!S.open.has(b.id))renderBlocks()}}catch(e){}
+  autoLabel(b);
+}
+
+const info=x=>x.type==='note'?t_('Notiz')+': '+((x.note||'').slice(0,400)||P.empty):x.type==='chat'?(x.summary||P.empty):shortText(x).slice(0,400);
+function shortText(x){if(x.type==='note')return x.note||'';if(x.type==='sum')return plain(x.text);if(x.type==='todo')return(x.items||[]).filter(i=>i.st!=='ignoriert').map(i=>`${i.t} (${TST[i.st]})`).join('; ');return x.summary||''}
+async function blockText(o){if(o.type==='note')return o.note||P.empty;if(o.type==='sum')return o.text||P.empty;if(o.type==='todo')return(o.items||[]).filter(i=>i.st!=='ignoriert').map(i=>`- [${TST[i.st]}] ${i.t}`).join('\n')||P.empty;return(await transcript(o.id))||P.empty}
+
+/* ---------- auto blocks: summary & todo ---------- */
+const genBusy=new Set();
+function fmtTime(t){if(!t)return'';const d=new Date(t),lc=L==='en'?'en-GB':'de-DE';return d.toLocaleDateString(lc,{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString(lc,{hour:'2-digit',minute:'2-digit'})}
+function fillSpec(id){
+  const b=S.blocks.get(id),el=elOf(id);if(!b||!el||el._mode!=='open')return;const sp=el.querySelector('.spec'),gen=el.querySelector('.gen'),rg=el.querySelector('.rg');if(!sp)return;
+  const busy=genBusy.has(id);rg.disabled=busy;rg.textContent=busy?'Aktualisiere …':'Aktualisieren';
+  gen.textContent=b.genAt?`${t_('Stand')} ${fmtTime(b.genAt)} · ${t_('aktualisiert sich nach jeder Antwort')}`:t_('Aktualisiert sich nach jeder Antwort auf der Fläche');
+  if(b.type==='sum'){sp.innerHTML=b.text?`<div class="sumtx">${md(b.text)}</div>`:`<p class="intro">${busy?'Erstelle Zusammenfassung …':'Noch keine Zusammenfassung. „Aktualisieren“ erstellt sie aus allen Blöcken der Fläche, oder nur aus verbundenen, falls der Block verbunden ist.'}</p>`;return}
+  const its=b.items||[],row=i=>`<div class="trow st-${esc(i.st)}" data-i="${esc(i.id)}"><input type="checkbox"${i.st==='erledigt'?' checked':''} aria-label="Erledigt"><span class="tt">${esc(i.t)}</span><select aria-label="Status">${Object.entries(TST).map(([k,v])=>`<option value="${k}"${k===i.st?' selected':''}>${v}</option>`).join('')}</select><small>${esc(i.src==='eigenes'?t_('eigenes'):i.src||'')}${i.manual?' · '+t_('von dir gesetzt'):''}</small></div>`;
+  const act=its.filter(i=>i.st==='arbeit'),open=its.filter(i=>i.st==='offen'),done=its.filter(i=>i.st==='erledigt'),ign=its.filter(i=>i.st==='ignoriert');
+  sp.innerHTML=its.length?(act.length?`<div class="thd">In Arbeit</div>${act.map(row).join('')}`:'')+(open.length?`<div class="thd">Offen</div>${open.map(row).join('')}`:'')+(done.length?`<div class="thd">Erledigt</div>${done.map(row).join('')}`:'')+(ign.length?`<details><summary>${ign.length} ${t_('ignoriert')}</summary>${ign.map(row).join('')}</details>`:''):`<p class="intro">${busy?'Suche Aufgaben in den Gesprächen …':'Noch keine Aufgaben. „Aktualisieren“ liest die Gespräche und sammelt die To-dos.'}</p>`;
+}
+function genSources(b){const lk=linksOf(b.id).map(l=>S.blocks.get(l.a===b.id?l.b:l.a)).filter(Boolean);return lk.length?{list:lk,linked:true}:{list:[...S.blocks.values()].filter(x=>x.id!==b.id&&x.type!=='sum'&&x.type!=='todo'),linked:false}}
+async function sourceText(list,per){let t='';for(const o of list){t+=`\n### “${o.title}” (${o.type==='note'?t_('Notiz'):o.type==='chat'?t_('Gespräch'):o.type})\n`;t+=o.type==='chat'?((await transcript(o.id,per))||o.summary||'(leer)'):await blockText(o);t+='\n'}return t}
+async function genSummary(b,auto){
+  if(genBusy.has(b.id))return;const sm=await ensureSample();if(!sm){if(!auto)toast('Claude ist in dieser Ansicht nicht verfügbar');return}
+  const{list}=genSources(b);if(!list.length){if(!auto)toast('Es gibt noch nichts zusammenzufassen');return}
+  genBusy.add(b.id);fillSpec(b.id);
+  try{const board=S.boards.find(x=>x.id===S.board);const src=await sourceText(list,3500);
+    const r=await sm(P.sumBoard(board?.name||'',src),{cache:false});
+    const t=(r.text||'').trim();if(t&&S.blocks.has(b.id)){b.text=t;b.genAt=Date.now();touch(b);if(!S.open.has(b.id))renderBlocks()}}
+  catch(e){if(!auto)toast('Zusammenfassung fehlgeschlagen')}finally{genBusy.delete(b.id);fillSpec(b.id)}
+}
+async function genTodos(b,auto){
+  if(genBusy.has(b.id))return;const sm=await ensureSample();if(!sm){if(!auto)toast('Claude ist in dieser Ansicht nicht verfügbar');return}
+  const{list}=genSources(b);const chats=list.filter(x=>x.type!=='todo');if(!chats.length){if(!auto)toast('Es gibt noch keine Gespräche');return}
+  genBusy.add(b.id);fillSpec(b.id);
+  try{const board=S.boards.find(x=>x.id===S.board);const cur=(b.items||[]).map(i=>({id:i.id,t:i.t,st:i.st}));const src=await sourceText(chats,3500);
+    const r=await sm(P.todos(board?.name||'',JSON.stringify(cur),src),{modelTier:'quick',cache:false});
+    const j=JSON.parse((r.text||'').match(/\{[\s\S]*\}/)?.[0]||'{}');const items=b.items=b.items||[];const byId=new Map(items.map(i=>[i.id,i]));const ok=['offen','arbeit','erledigt'];
+    for(const n of j.items||[]){const st=ok.includes(n.st)?n.st:'offen';const ex=n.id&&byId.get(n.id);
+      if(ex){if(!ex.manual&&ex.st!=='ignoriert')ex.st=st}
+      else{const t=String(n.t||'').trim().slice(0,90);if(t&&!items.some(i=>i.t.toLowerCase()===t.toLowerCase()))items.push({id:uid(),t,st,src:String(n.src||'').slice(0,60)})}}
+    b.genAt=Date.now();touch(b);if(!S.open.has(b.id))renderBlocks()}
+  catch(e){if(!auto)toast('To-dos konnten nicht aktualisiert werden')}finally{genBusy.delete(b.id);fillSpec(b.id);renderSide()}
+}
+let autoT;function scheduleAuto(){clearTimeout(autoT);autoT=setTimeout(async()=>{for(const b of[...S.blocks.values()]){if(b.type==='sum')await genSummary(b,true);else if(b.type==='todo')await genTodos(b,true)}},5000)}
+async function autoLabel(b){
+  if(!b)return;const ls_=linksOf(b.id).filter(l=>l.auto!==false&&S.blocks.has(l.a)&&S.blocks.has(l.b));if(!ls_.length)return;
+  const items=ls_.filter(l=>[l.a,l.b].some(id=>{const x=S.blocks.get(id);return x.summary||x.note}));if(!items.length)return;
+  const sm=await ensureSample();if(!sm)return;
+  const lines=items.map(l=>{const a=S.blocks.get(l.a),c=S.blocks.get(l.b);return`${P.conn} ${l.id}:\n  Block A “${a.title}”: ${info(a)}\n  Block B “${c.title}”: ${info(c)}`}).join('\n\n');
+  try{
+    const r=await sm(P.label(ALL.join(', '),lines),{modelTier:'quick',cache:false});
+    const j=JSON.parse((r.text||'').match(/\{[\s\S]*\}/)?.[0]||'{}');let ch=false;
+    for(const l of items){const v=String(j[l.id]||'').trim();if(ALL.includes(v)&&l.auto!==false&&v!==l.label&&S.links.has(l.id)){l.label=v;put('links',l);ch=true}}
+    if(ch){renderLinks();refreshCtx();if(S.selLink&&items.some(l=>l.id===S.selLink))showLinkPanel()}
+  }catch(e){}
+}
+
+/* ---------- branch from selection ---------- */
+document.addEventListener('mouseup',()=>setTimeout(()=>{
+  const btn=$('#selbtn');const s=getSelection();const t=s?.toString().replace(/\s+/g,' ').trim();
+  const node=s?.anchorNode;const box=(node?.nodeType===1?node:node?.parentElement)?.closest?.('.msgs');
+  if(!box||!t||t.length<2||t.length>80||!s.rangeCount){btn.hidden=true;return}
+  const r=s.getRangeAt(0).getBoundingClientRect();btn.textContent=L==='en'?`New block: “${t.length>34?t.slice(0,34)+'…':t}”`:`Neuer Block: „${t.length>34?t.slice(0,34)+'…':t}“`;btn.dataset.t=t;btn.dataset.id=box.closest('.blk').dataset.id;btn.hidden=false;
+  btn.style.left=Math.max(8,Math.min(innerWidth-btn.offsetWidth-8,r.left+r.width/2-btn.offsetWidth/2))+'px';btn.style.top=Math.max(8,r.top-48)+'px';
+},0));
+$('#selbtn').onmousedown=e=>e.preventDefault();
+$('#selbtn').onclick=()=>{const btn=$('#selbtn'),t=btn.dataset.t,pid=btn.dataset.id;btn.hidden=true;getSelection().removeAllRanges();if(!S.blocks.has(pid))return;const t2=t.charAt(0).toUpperCase()+t.slice(1);branch(pid,t2);toast(L==='en'?`Block “${t2}” created and connected`:`Block „${t2}“ angelegt und verbunden`)};
+
+/* ---------- keys ---------- */
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(!$('#dlg').hidden)return;if(!$('#menu').hidden){hideMenu();return}const ob=document.activeElement?.closest?.('.blk.open');if(ob&&!S.ctrls.has(ob.dataset.id)){closeBlock(ob.dataset.id);return}if(S.selLink){closeLinkPanel();return}if(S.sel&&S.open.has(S.sel)&&!S.ctrls.has(S.sel)){closeBlock(S.sel);return}}
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))return;
+  if((e.key==='Delete'||e.key==='Backspace')&&S.selLink){const l=S.links.get(S.selLink);if(l){S.links.delete(l.id);del('links',l.id);closeLinkPanel();refreshCtx()}}
+  if(e.key==='Enter'&&S.sel&&!S.open.has(S.sel)&&document.activeElement===document.body)openBlock(S.sel);
+});
+addEventListener('resize',()=>renderLinks());
+
+/* ---------- web mode: local storage and own API key ---------- */
+async function webDB(){
+  const idb=await new Promise((res,rej)=>{const r=indexedDB.open('tavlo',1);r.onupgradeneeded=()=>r.result.createObjectStore('docs');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+  const mem=new Map();
+  await new Promise(res=>{const q=idb.transaction('docs').objectStore('docs').openCursor();q.onsuccess=()=>{const c=q.result;if(c){mem.set(c.key,c.value);c.continue()}else res()};q.onerror=()=>res()});
+  const tx=fn=>new Promise((res,rej)=>{const t=idb.transaction('docs','readwrite');fn(t.objectStore('docs'));t.oncomplete=()=>res();t.onerror=()=>rej(t.error)});
+  const snap=(p,v)=>({id:p.split('/').pop(),exists:v!==undefined,data:()=>v});
+  const coll=(c,f=[])=>({where:(k,op,v)=>coll(c,[...f,[k,v]]),get:async()=>{const docs=[];for(const[k,v]of mem){if(k.slice(0,k.lastIndexOf('/'))===c&&f.every(([a,x])=>v[a]===x))docs.push(snap(k,v))}return{docs}}});
+  return{collection:c=>coll(c),doc:p=>({get:async()=>snap(p,mem.get(p)),set:async v=>{mem.set(p,v);await tx(s=>s.put(v,p))},delete:async()=>{mem.delete(p);await tx(s=>s.delete(p))}}),_all:()=>Object.fromEntries(mem)};
+}
+const MODEL_DEF='claude-sonnet-5-5',MODEL_QUICK='claude-haiku-5-5';
+function webSample(){
+  return async(input,o={})=>{
+    const key=ls.get('key','');if(!key){openSettings(true);throw{code:'no_key'}}
+    const quick=o.modelTier==='quick',model=quick?(ls.get('modelQuick','')||MODEL_QUICK):(ls.get('model','')||MODEL_DEF);
+    const messages=typeof input==='string'?[{role:'user',content:input}]:input,stream=!!o.onText;
+    const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:o.signal,headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model,max_tokens:quick?1024:4096,messages,stream})});
+    if(!res.ok){let m='';try{m=(await res.json()).error?.message||''}catch{}throw{code:res.status===401?'bad_key':res.status===429?'rate_limited':'http_'+res.status,message:m}}
+    if(!stream){const j=await res.json();return{text:(j.content||[]).map(c=>c.text||'').join('')}}
+    const rd=res.body.getReader(),dec=new TextDecoder();let buf='',text='';
+    for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+      while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line.startsWith('data:'))continue;let ev;try{ev=JSON.parse(line.slice(5))}catch{continue}
+        if(ev.type==='content_block_delta'&&ev.delta?.type==='text_delta'){text+=ev.delta.text;o.onText({text,delta:ev.delta.text})}
+        else if(ev.type==='error')throw{code:'api_error',message:ev.error?.message,text}}}
+    return{text};
+  };
+}
+async function exportAll(){
+  const docs={};for(const c of['boards','blocks','links','chats']){const s=await db.collection(c).get();for(const d of s.docs)docs[c+'/'+d.id]=d.data()}
+  const blob=new Blob([JSON.stringify({app:'tavlo',version:1,exported:new Date().toISOString(),docs},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tavlo-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+async function importAll(file){
+  try{const j=JSON.parse(await file.text());if(j.app!=='tavlo'||!j.docs)throw 0;
+    if(!await ask(L==='en'?`Import ${Object.keys(j.docs).length} items? Existing items with the same id are overwritten.`:`${Object.keys(j.docs).length} Einträge importieren? Vorhandene Einträge mit gleicher Kennung werden überschrieben.`,L==='en'?'Import':'Importieren'))return;
+    for(const[p,v]of Object.entries(j.docs))if(/^(boards|blocks|links|chats)\/[\w.~:@+-]+$/.test(p)&&v&&typeof v==='object')await db.doc(p).set(v);
+    location.reload()}
+  catch{toast(L==='en'?'This file is not a Tavlo backup':'Diese Datei ist keine Tavlo-Sicherung')}
+}
+function openSettings(needKey){
+  const d=$('#set'),en=L==='en';
+  d.innerHTML=`<div class="setbox" role="dialog" aria-modal="true" aria-label="${t_('Einstellungen')}"><h2>${t_('Einstellungen')}</h2>
+  ${needKey?`<p class="setwarn">${en?'To chat with Claude, add your own Anthropic API key.':'Um mit Claude zu chatten, trage deinen eigenen Anthropic-API-Schlüssel ein.'}</p>`:''}
+  <label>${t_('Sprache')}<select id="slang"><option value="en"${L==='en'?' selected':''}>English</option><option value="de"${L==='de'?' selected':''}>Deutsch</option></select></label>
+  ${WEB?`<label>${en?'Anthropic API key':'Anthropic-API-Schlüssel'}<input id="skey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value="${esc(ls.get('key',''))}"></label>
+  <p class="sethelp">${en?'Get a key at <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>. It is stored only in this browser and sent only to Anthropic. You pay Anthropic directly for what you use.':'Einen Schlüssel bekommst du unter <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>. Er wird nur in diesem Browser gespeichert und nur an Anthropic gesendet. Die Nutzung zahlst du direkt bei Anthropic.'}</p>
+  <label>${en?'Model':'Modell'}<input id="smodel" spellcheck="false" placeholder="${MODEL_DEF}" value="${esc(ls.get('model',''))}"></label>
+  <label>${en?'Fast model (summaries, labels, to-dos)':'Schnelles Modell (Zusammenfassungen, Beschriftungen, To-dos)'}<input id="squick" spellcheck="false" placeholder="${MODEL_QUICK}" value="${esc(ls.get('modelQuick',''))}"></label>
+  <h3>${t_('Datensicherung')}</h3><p class="sethelp">${en?'Your boards live only in this browser. Export a backup now and then.':'Deine Flächen liegen nur in diesem Browser. Sichere sie ab und zu.'}</p>
+  <div class="setrow"><button id="sexp">${t_('Exportieren')}</button><label class="filebtn">${t_('Importieren')}<input id="simp" type="file" accept="application/json,.json" hidden></label></div>`:''}
+  <nav><button id="scl">${t_('Schließen')}</button><button id="ssave" class="pri">${t_('Speichern')}</button></nav></div>`;
+  d.hidden=false;(needKey&&$('#skey')||$('#slang')).focus();
+  const close=()=>{d.hidden=true;d.innerHTML=''};
+  $('#scl').onclick=close;d.onclick=e=>{if(e.target===d)close()};
+  if(WEB){$('#sexp').onclick=exportAll;$('#simp').onchange=e=>e.target.files[0]&&importAll(e.target.files[0])}
+  $('#ssave').onclick=()=>{if(WEB){ls.set('key',$('#skey').value.trim());ls.set('model',$('#smodel').value.trim());ls.set('modelQuick',$('#squick').value.trim())}const nl=$('#slang').value;close();if(nl!==L){ls.set('lang',nl);location.reload()}else toast(L==='en'?'Saved':'Gespeichert')};
+}
+$('#setBtn').onclick=()=>openSettings(false);
+
+const DEMOS_EN=[
+{name:'Automating a construction company',
+blocks:{
+n1:{type:'note',title:'Company profile',note:'Mid-sized general contractor, about 40 employees\nOffice team of 5, rest on construction sites\nConstruction ERP for quotes, invoices and payroll\nMost paperwork still arrives as PDF or paper\nSite reports are written by hand and typed up later'},
+n2:{type:'note',title:'Goals & constraints',note:'Goal: save at least 10 office hours per week\nBudget: modest, prefer tools that work with the existing ERP\nNo extra burden for site managers\nPersonal data must stay GDPR-compliant\nDecision on first pilot by end of quarter'},
+c1:{type:'chat',title:'Where should we automate first?',status:'arbeit',summary:'Looking for the automation with the biggest time savings. Front-runners: incoming invoices and site reports. Pilot decision pending.',msgs:[
+['u','We are a 40-person general contractor drowning in paperwork. Where should we start automating?'],
+['a','Start where **volume is high and rules are clear**. From your profile, three candidates stand out:\n\n1. **Incoming invoices and delivery notes:** many documents, repetitive checks against orders\n2. **Site reports:** handwritten, then typed up, so double work\n3. **Quote follow-ups:** reminders and status tracking\n\nI would rank invoices first, because the savings are easy to measure and the office team feels them immediately.','Invoice & delivery note processing'],
+['u','Site managers keep complaining about reports though.'],
+['a','Then site reports are a strong second pilot, because they also improve morale on site. The key requirement is that it gets **easier** for site managers, not harder. A phone-based voice or photo report could work.','Site reports from the phone']]},
+c2:{type:'chat',title:'Invoice & delivery note processing',status:'arbeit',summary:'Plan: capture invoices automatically, match them with orders and delivery notes, office only checks exceptions. Next: check what the ERP can import.',msgs:[
+['u','How would automated invoice processing work for us?'],
+['a','A typical flow:\n1. Invoices arrive by email and are captured automatically\n2. Key data is read out: supplier, amount, order number\n3. The system matches invoice, order and delivery note\n4. Only **mismatches** land on someone’s desk\n\nWhether this works smoothly depends on one question: **what can your ERP import?** That decides which tools fit.'],
+['u','We checked: the ERP can import invoice data in a standard format.'],
+['a','Good news, that removes the biggest technical risk. You can now compare capture tools by how well they produce that format.']]},
+c3:{type:'chat',title:'Site reports from the phone',status:'offen',summary:'Idea: site managers dictate or photograph reports, AI turns them into structured daily reports. Must be faster than paper.',msgs:[
+['u','Could site managers just dictate their reports?'],
+['a','Yes, and that is often the most accepted option. The site manager records a short voice note and a few photos, and the office receives a structured daily report: weather, staff on site, work done, issues.\n\nTest it with **one site manager for two weeks** before rolling it out.']]},
+c4:{type:'chat',title:'Data protection',status:'offen',summary:'Invoices and site reports contain personal data. Needs a data processing agreement with every tool provider and clear storage rules.',msgs:[
+['u','What do we need to watch out for regarding data protection?'],
+['a','Invoices and site reports contain personal data, for example names of employees and subcontractors. Before any pilot:\n- sign a **data processing agreement** with each tool provider\n- check where data is stored\n- define who can see what\n\nI am not a lawyer, so have your data protection officer review the final setup.']]},
+c5:{type:'chat',title:'Hire an assistant instead?',status:'erledigt',summary:'Compared a part-time office assistant with automation. Automation scales better; assistant kept as fallback.',msgs:[
+['u','Would it be easier to just hire a part-time assistant?'],
+['a','It is a fair alternative: faster to start and no technical risk. But the workload grows with every project, while automation scales. Many companies combine both: automate the routine, let people handle exceptions.'],
+['u','Then we go with automation first.']]},
+sm:{type:'sum',title:'Summary',text:'**Key points**\n- Incoming invoices are the best first pilot: high volume, clear rules, measurable savings.\n- The ERP can import invoice data in a standard format, which removes the main technical risk.\n- Site reports by voice and photo are a strong second pilot.\n- Hiring an assistant instead was considered and set aside.\n\n**Status**\nThe first pilot is chosen in principle. Tool comparison and data protection review are next.\n\n**Open questions**\n- Which capture tool fits the ERP import best?\n- Which site manager tests the voice reports?\n- What does the data protection officer require?'},
+td:{type:'todo',title:'To-dos',items:[
+{t:'Compare invoice capture tools',st:'arbeit',src:'Invoice & delivery note processing'},
+{t:'Pick a site manager for the pilot',st:'offen',src:'Site reports from the phone'},
+{t:'Sign data processing agreements',st:'offen',src:'Data protection'},
+{t:'Ask the data protection officer to review',st:'offen',src:'Data protection'},
+{t:'Measure current hours spent on invoices',st:'offen',src:'Where should we automate first?'},
+{t:'Check ERP import options',st:'erledigt',src:'Invoice & delivery note processing'},
+{t:'Evaluate hiring an assistant',st:'erledigt',src:'Hire an assistant instead?'},
+{t:'Build our own software',st:'ignoriert',src:'eigenes',manual:true}]}},
+links:[['n1','c1','Requirement'],['n2','c1','Requirement'],['n1','c2','Facts'],['c1','c2','Deep dive'],['c1','c3','Deep dive'],['c1','c5','Alternative'],['c2','c4','Prerequisite'],['c3','c4','Cross-link']]},
+
+{name:'Where to live in old age',
+blocks:{
+n1:{type:'note',title:'Our situation',note:'Couple, 62 and 60, both still working for a few years\nDetached house with stairs, large garden\nChildren live in two other cities\nGood health today, but knees are getting worse\nWe like being close to nature and a bakery'},
+n2:{type:'note',title:'What matters to us',note:'Stay independent as long as possible\nBe within an hour of at least one child\nShops, doctor and public transport within walking distance\nKeep costs predictable'},
+c1:{type:'chat',title:'Stay, move, or something in between?',status:'arbeit',summary:'Weighing three paths: adapt the house, move closer to the children, or a smaller flat nearby. Leaning towards a decision within two years.',msgs:[
+['u','We are in our early sixties. Should we stay in our house, or move while we still can?'],
+['a','There is no single right answer, but there are three realistic paths:\n1. **Stay and adapt the house** (stairs, bathroom, garden)\n2. **Move closer to your children**\n3. **A smaller, step-free flat** in or near your current town\n\nA helpful question: **where do you want to be when driving becomes difficult?** That often decides more than the house itself.'],
+['u','Honestly, the stairs worry us most.'],
+['a','Then it is worth looking at what adapting the house would cost before deciding anything else. That gives you a solid baseline to compare the other options against.','Making the house step-free']]},
+c2:{type:'chat',title:'Making the house step-free',status:'arbeit',summary:'Options: stairlift, bedroom on the ground floor, walk-in shower. A professional assessment is the next step.',msgs:[
+['u','What would it take to make our house work without stairs?'],
+['a','Usually three things:\n- a **bedroom on the ground floor**, or a stairlift\n- a **walk-in shower** instead of a bathtub\n- **no thresholds** at doors and the terrace\n\nCosts vary a lot with the house. A home adaptation advisor can assess it in one visit; in many regions that advice is available at low cost.'],
+['u','We booked an advisor for next month.'],
+['a','Good. Ask them for a rough cost range for each measure, so you can compare it with moving.']]},
+c3:{type:'chat',title:'Moving closer to the children',status:'offen',summary:'Would mean leaving friends and the familiar town. Only realistic if one child’s city is clearly preferred.',msgs:[
+['u','What speaks for moving closer to one of our children?'],
+['a','Being close helps most when help is needed: lifts to appointments, small repairs, company. The downside is leaving your friends and routines, which matter a lot for wellbeing in older age. It works best when you **already know people there** or are open to building a new circle.']]},
+c4:{type:'chat',title:'Assisted living options',status:'offen',summary:'Assisted living combines an own flat with services on demand. Worth visiting two places to get a feel for it.',msgs:[
+['u','What is assisted living exactly?'],
+['a','You live in your own flat, usually step-free, with services you can book when needed: cleaning, meals, emergency call, sometimes care. Concepts and prices differ a lot, so **visit two places** and ask what is included in the base price.']]},
+c5:{type:'chat',title:'Sorting out our belongings',status:'offen',summary:'Side topic: whatever we decide, decluttering the house will take time. Start early, room by room.',msgs:[
+['u','We have 35 years of stuff in this house.'],
+['a','Whatever you decide, sorting it out takes longer than most people expect. Start early and go **room by room**, a few hours a month. It also makes any later decision feel less overwhelming.']]},
+sm:{type:'sum',title:'Summary',text:'**Key points**\n- Three paths are on the table: adapt the house, move closer to the children, or a smaller flat nearby.\n- The stairs are the biggest worry, so the cost of adapting the house is the baseline.\n- An advisor visit is booked for next month.\n- Assisted living is an option worth seeing in person.\n\n**Status**\nInformation gathering. The advisor’s cost estimate will shape the decision.\n\n**Open questions**\n- What would a step-free house cost?\n- Which child’s city would we actually prefer?\n- What is included in assisted living base prices?'},
+td:{type:'todo',title:'To-dos',items:[
+{t:'Prepare questions for the home advisor',st:'arbeit',src:'Making the house step-free'},
+{t:'Visit two assisted living places',st:'offen',src:'Assisted living options'},
+{t:'Talk with the children about moving closer',st:'offen',src:'Moving closer to the children'},
+{t:'Start decluttering the attic',st:'offen',src:'Sorting out our belongings'},
+{t:'Book home adaptation advisor',st:'erledigt',src:'Making the house step-free'},
+{t:'Look at houses abroad',st:'ignoriert',src:'eigenes',manual:true}]}},
+links:[['n1','c1','Requirement'],['n2','c1','Requirement'],['n1','c2','Facts'],['c1','c2','Deep dive'],['c1','c3','Alternative'],['c1','c4','Research'],['c1','c5','Tangent'],['c3','c4','Comparison']]},
+
+{name:'Causes of social polarization',
+blocks:{
+n1:{type:'note',title:'Research question',note:'What drives social polarization, and how strong is the evidence for each factor?\nScope: democracies, last 20 years\nOutput: a short overview essay for a reading group'},
+n2:{type:'note',title:'Source rules',note:'Prefer peer-reviewed studies and meta-analyses\nNote where research is contested\nCheck every claim against the original source before quoting'},
+c1:{type:'chat',title:'What drives polarization?',status:'arbeit',summary:'Main factors discussed: media environment, economic inequality, identity and party sorting. Evidence strength differs by factor.',msgs:[
+['u','What are the main explanations researchers give for rising polarization?'],
+['a','Research usually discusses several factors that interact:\n- **Media environment:** fragmented news, social media\n- **Economic factors:** inequality, regional decline\n- **Identity and sorting:** political identity aligning with other identities\n- **Political elites:** parties and leaders moving apart\n\nThe evidence differs a lot between these factors, so it is worth looking at each separately rather than naming one cause.','Social media and algorithms'],
+['u','I also keep reading that it is two different things, feelings and opinions.'],
+['a','Yes, that distinction matters for your essay. I would give it its own block.','Affective vs. ideological polarization']]},
+c2:{type:'chat',title:'Social media and algorithms',status:'arbeit',summary:'Popular explanation, but the research is mixed. Effects seem smaller and more varied than public debate suggests.',msgs:[
+['u','Is social media the main cause?'],
+['a','It is the most popular explanation, but the research is **more mixed than public debate suggests**. Some studies find effects, others find small or no effects, and results differ by country and platform. For your essay, present it as **contested** and lean on meta-analyses rather than single studies.']]},
+c3:{type:'chat',title:'Affective vs. ideological polarization',status:'offen',summary:'Ideological: opinions drift apart. Affective: dislike of the other side grows. They can move independently.',msgs:[
+['u','What is the difference?'],
+['a','**Ideological polarization** means people’s opinions on issues drift apart. **Affective polarization** means people increasingly dislike and distrust the other side. The two can move independently: people may disagree less on issues while disliking each other more.']]},
+c4:{type:'chat',title:'Is polarization overstated?',status:'offen',summary:'Counterpoint: some researchers argue most people are less polarized than they think. Perceived gaps exceed real ones.',msgs:[
+['u','Are there researchers who think the problem is exaggerated?'],
+['a','Yes. One recurring finding is that people **overestimate** how extreme the other side is, so perceived polarization can exceed actual differences in opinion. Including this counterpoint will make your essay more balanced.']]},
+c5:{type:'chat',title:'Polarization in local communities',status:'offen',summary:'Side question: local politics and neighborhoods may behave differently from national debates.',msgs:[
+['u','Does this also happen at local level, like in town councils?'],
+['a','Interesting side question. Local politics is often less polarized because problems are concrete and people know each other personally. It could be a short contrast section at the end of your essay.']]},
+sm:{type:'sum',title:'Summary',text:'**Key points**\n- Several interacting factors are discussed: media, economics, identity and political elites.\n- The role of social media is contested in the research.\n- Affective and ideological polarization are different and can move independently.\n- Some researchers argue perceived polarization exceeds actual differences.\n\n**Status**\nFactors are mapped. Sources still need to be collected and checked.\n\n**Open questions**\n- Which meta-analyses cover social media effects?\n- How strong is the evidence for economic factors?\n- Should local communities get their own section?'},
+td:{type:'todo',title:'To-dos',items:[
+{t:'Collect meta-analyses on social media',st:'arbeit',src:'Social media and algorithms'},
+{t:'Find studies on economic factors',st:'offen',src:'What drives polarization?'},
+{t:'Define both polarization types in intro',st:'offen',src:'Affective vs. ideological polarization'},
+{t:'Add counterpoint section',st:'offen',src:'Is polarization overstated?'},
+{t:'Agree on essay scope with reading group',st:'erledigt',src:'Research question'},
+{t:'Cover every country in detail',st:'ignoriert',src:'eigenes',manual:true}]}},
+links:[['n1','c1','Requirement'],['n2','c2','Requirement'],['c1','c2','Deep dive'],['c1','c3','Detail'],['c1','c4','Counterpoint'],['c1','c5','Tangent']]}
+];
+
+/* ---------- demo board ---------- */
+const DEMO={name:'Recherche: Wärmepumpe im Altbau',
+blocks:{
+n1:{type:'note',title:'Gebäudedaten',note:'Einfamilienhaus, Baujahr 1975, ca. 140 m² Wohnfläche\nGas-Brennwertheizung von 2004\nGasverbrauch zuletzt ca. 21.000 kWh pro Jahr\nHeizkörper, keine Fußbodenheizung\nFenster 2010 getauscht, Dach gedämmt, Fassade ungedämmt'},
+n2:{type:'note',title:'Rahmen & Ziel',note:'Ziel: Entscheidung, ob eine Wärmepumpe sinnvoll ist\nEntscheidung bis Ende März\nBudget: maximal 35.000 € vor Förderung\nBeteiligte: Eigentümer, Energieberater, 2–3 Fachbetriebe'},
+c1:{type:'chat',title:'Wärmepumpe im Altbau – sinnvoll?',status:'arbeit',summary:'Grundfrage, ob die Gasheizung durch eine Wärmepumpe ersetzt werden soll. Stand: wahrscheinlich ja, abhängig von Vorlauftemperatur und Heizlast. Vertiefungen zu Technik, Kosten und Alternativen laufen.',msgs:[
+['u','Wir überlegen, die Gasheizung in unserem Haus von 1975 durch eine Wärmepumpe zu ersetzen. Lohnt sich das bei uns überhaupt?'],
+['a','Kurz gesagt: **wahrscheinlich ja, aber es hängt an zwei Punkten**: der Vorlauftemperatur und der Heizlast.\n\nAus euren Gebäudedaten:\n- Bei rund 21.000 kWh Gasverbrauch liegt die Heizlast grob geschätzt bei 8 bis 10 kW. Genau klärt das nur eine Heizlastberechnung.\n- Ihr habt Heizkörper statt Fußbodenheizung. Entscheidend ist, ob die Räume mit **55 °C Vorlauf oder weniger** warm werden.\n- Dach und Fenster sind erneuert, das hilft.\n\n**Vorgehen:**\n1. Heizlast berechnen lassen\n2. Heizkörper raumweise prüfen\n3. Kosten und Förderung gegenrechnen','Vorlauftemperatur & Heizkörper'],
+['u','Was ist mit Photovoltaik? Wir haben ein Süddach.'],
+['a','Das würde ich als eigene Abschweifung festhalten. Kurz: Eine PV-Anlage kann einen Teil des Wärmepumpenstroms liefern, vor allem in der Übergangszeit. Im Winter, wenn die Wärmepumpe am meisten braucht, liefert sie am wenigsten. Für die Grundentscheidung spielt sie deshalb eine Nebenrolle.','Photovoltaik kombinieren?']]},
+c2:{type:'chat',title:'Vorlauftemperatur & Heizkörper',status:'arbeit',summary:'Praxistest mit 52 °C Vorlauf: alle Räume außer dem Bad werden warm. Das Haus gilt damit als grundsätzlich wärmepumpentauglich. Offen: größerer Badheizkörper.',msgs:[
+['u','Wie finden wir heraus, ob unsere Heizkörper reichen?'],
+['a','Am einfachsten mit einem **Praxistest im Winter**:\n1. Vorlauftemperatur der Gasheizung an einem kalten Tag schrittweise auf 50 bis 55 °C senken\n2. Ein bis zwei Tage beobachten: Werden alle Räume warm?\n3. Räume notieren, die zu kalt bleiben\n\nRäume, die nicht warm werden, sind Kandidaten für größere Heizkörper. Meist müssen nur zwei oder drei getauscht werden.'],
+['u','Haben wir gemacht: Bei 52 °C werden alle Räume warm, nur das Bad nicht.'],
+['a','Sehr gutes Ergebnis. Damit ist euer Haus **grundsätzlich wärmepumpentauglich**. Für das Bad reicht vermutlich ein größerer Heizkörper. Wichtig vor dem Einbau ist ein **hydraulischer Abgleich**, damit die Wärme gleichmäßig verteilt wird.','Hydraulischer Abgleich']]},
+c3:{type:'chat',title:'Hydraulischer Abgleich',status:'offen',summary:'Fachbetrieb stellt jeden Heizkörper auf die passende Wassermenge ein. Soll im Angebot des Heizungsbauers ausdrücklich enthalten sein.',msgs:[
+['u','Was genau ist ein hydraulischer Abgleich, und wer macht das?'],
+['a','Beim hydraulischen Abgleich stellt ein Fachbetrieb jeden Heizkörper so ein, dass er genau die Wassermenge bekommt, die der Raum braucht. Ohne Abgleich bekommen nahe Heizkörper zu viel und entfernte zu wenig, und die Wärmepumpe muss mit höherer Temperatur arbeiten.\n\nDas erledigt in der Regel der Heizungsbauer, der die Wärmepumpe einbaut. Lasst es im Angebot **ausdrücklich aufführen**.']]},
+c4:{type:'chat',title:'Förderung & Kosten',status:'arbeit',summary:'Gesamtkosten häufig 25.000 bis 40.000 €, passt ins Budget. Förderantrag vor Auftragsvergabe stellen, aktuelle Bedingungen bei der KfW prüfen. Stromtarif bereits gewechselt.',msgs:[
+['u','Mit welchen Kosten und welcher Förderung müssen wir rechnen?'],
+['a','Für eine Luft-Wasser-Wärmepumpe im Einfamilienhaus liegen die Gesamtkosten häufig bei **25.000 bis 40.000 €** inklusive Einbau. Euer Budget von 35.000 € passt in diesen Rahmen.\n\nZur Förderung:\n- Für den Heizungstausch gibt es eine staatliche Förderung über die KfW.\n- **Wichtig:** Der Antrag muss in der Regel **vor** der Auftragsvergabe gestellt werden.\n- Fördersätze und Bedingungen ändern sich, den aktuellen Stand direkt bei der KfW prüfen.\n\nAls nächsten Schritt würde ich drei Angebote einholen.'],
+['u','Den Stromtarif für die Wärmepumpe haben wir schon verglichen und gewechselt.'],
+['a','Gut, damit ist dieser Punkt erledigt. Offen bleiben die Angebote und der Förderantrag.']]},
+c5:{type:'chat',title:'Photovoltaik kombinieren?',status:'offen',summary:'PV als Ergänzung sinnvoll, aber keine Voraussetzung. Entscheidung bewusst nach der Wärmepumpe treffen.',msgs:[
+['u','Lohnt sich PV zusätzlich zur Wärmepumpe?'],
+['a','Als Ergänzung oft ja, als Voraussetzung nein. PV senkt die Stromkosten vor allem im Frühjahr und Herbst. Ich würde die Entscheidung **nach** der Wärmepumpe treffen, damit das Budget nicht gesprengt wird.']]},
+c6:{type:'chat',title:'Hybridheizung als Alternative',status:'erledigt',summary:'Gas plus Wärmepumpe als Rückfalloption. Wegen des guten Praxistests verworfen.',msgs:[
+['u','Wäre eine Hybridheizung aus Gas und Wärmepumpe sicherer?'],
+['a','Eine Hybridheizung behält die Gasheizung für sehr kalte Tage. Vorteil: weniger Risiko, falls einzelne Räume nicht warm werden. Nachteil: zwei Systeme, zwei Wartungen, weiter Gaskosten.\n\nDa euer Praxistest bei 52 °C gut ausgefallen ist, spricht wenig dafür. Ich würde sie nur als Rückfalloption behalten.'],
+['u','Dann lassen wir das.']]},
+sm:{type:'sum',title:'Zusammenfassung',text:'**Kernaussagen**\n- Das Haus ist grundsätzlich wärmepumpentauglich: Bei 52 °C Vorlauf werden alle Räume außer dem Bad warm.\n- Gesamtkosten von 25.000 bis 40.000 € passen ins Budget von 35.000 €.\n- Der Förderantrag muss vor der Auftragsvergabe gestellt werden.\n- Hybridheizung ist verworfen, Photovoltaik bleibt ein späteres Nebenthema.\n\n**Stand**\nDie technische Eignung ist weitgehend geklärt. Es fehlen Heizlastberechnung, Angebote und Förderantrag.\n\n**Offene Fragen**\n- Wie groß muss der neue Badheizkörper sein?\n- Welche Heizlast ergibt die Berechnung?\n- Welcher Fachbetrieb übernimmt den hydraulischen Abgleich?'},
+td:{type:'todo',title:'To-dos',items:[
+{t:'Heizlastberechnung beauftragen',st:'arbeit',src:'Wärmepumpe im Altbau – sinnvoll?'},
+{t:'Größeren Badheizkörper einplanen',st:'offen',src:'Vorlauftemperatur & Heizkörper'},
+{t:'Drei Angebote von Fachbetrieben einholen',st:'offen',src:'Förderung & Kosten'},
+{t:'Förderantrag vor Auftragsvergabe stellen',st:'offen',src:'Förderung & Kosten'},
+{t:'Hydraulischen Abgleich im Angebot aufführen',st:'offen',src:'Hydraulischer Abgleich'},
+{t:'Praxistest mit 52 °C Vorlauf',st:'erledigt',src:'Vorlauftemperatur & Heizkörper'},
+{t:'Wärmepumpen-Stromtarif wechseln',st:'erledigt',src:'Förderung & Kosten'},
+{t:'Erdwärmesonde prüfen',st:'ignoriert',src:'eigenes',manual:true}]}},
+links:[['n1','c1','Vorgabe'],['n2','c1','Vorgabe'],['n1','c2','Fakten'],['c1','c2','Vertiefung'],['c1','c4','Recherche'],['c1','c5','Abschweifung'],['c1','c6','Alternative'],['c2','c3','Detailfrage'],['c4','c5','Querverbindung']]};
+async function loadDemo(silent,D=DEMO){
+  const DEMO=D;const bid=uid(),board={id:bid,name:DEMO.name,order:Date.now(),created:Date.now()};S.boards.push(board);put('boards',board);await openBoard(bid);
+  const id={},now=Date.now();
+  for(const[k,d]of Object.entries(DEMO.blocks)){const b=mkBlock(d.type,d.title,0,0);fresh.delete(b.id);
+    Object.assign(b,{status:d.status||'offen',summary:d.summary||'',note:d.note||'',text:d.text||'',items:(d.items||[]).map(i=>({id:uid(),...i}))});if(d.text||d.items)b.genAt=now;
+    if(d.msgs){const msgs=d.msgs.map((m,i)=>({r:m[0],t:m[1],ts:now-(d.msgs.length-i)*60000,...(m[2]?{sug:m[2],used:true}:{})}));S.chats.set(b.id,{msgs});b.count=msgs.length;saveChat(b.id)}
+    put('blocks',b);id[k]=b.id}
+  for(const[a,b2,l]of DEMO.links)mkLink(id[a],id[b2],l);
+  renderBlocks();await new Promise(r=>requestAnimationFrame(r));arrange(true);fit();
+  if(!silent)toast(t_('Beispiel-Fläche angelegt. Du kannst sie jederzeit löschen.'));
+  return id;
+}
+async function loadDemos(){if(L!=='en')return loadDemo();let first=null;for(const D of DEMOS_EN){await loadDemo(true,D);first=first||S.board}if(first)await openBoard(first);toast(t_('Beispiel-Fläche angelegt. Du kannst sie jederzeit löschen.'))}
+
+/* ---------- start ---------- */
+applyView();
+(async()=>{
+  if(!WEB){try{db=await timeout(window.claude.use('db'),15000)}catch{db=null}}
+  else{try{db=await webDB()}catch{db=null}sample=webSample()}
+  if(!db&&!window.TAVLO_DEMO){const bn=$('#banner');bn.textContent=t_('Speichern ist in dieser Ansicht nicht verfügbar: Änderungen gehen beim Schließen verloren.');bn.hidden=false}
+  await loadBoards();
+  const sc=window.TAVLO_DEMO;
+  if(sc){const id=await loadDemo(true);const raf=()=>new Promise(r=>requestAnimationFrame(r));
+    if(sc>1){setSide(false);const op=sc===2?['n1','c1']:['td','sm'];op.forEach(k=>S.open.add(id[k]));renderBlocks();await raf();arrange(true);await raf();
+      if(sc===2){const c=S.blocks.get(id.c1),n=S.blocks.get(id.n1);n.ow=380;n.oh=300;n.x=c.x-380-120;n.y=c.y+90;for(const k of['sm','td']){const o=S.blocks.get(id[k]);o.y-=700}renderBlocks();await raf()}
+      if(sc===3){const t=S.blocks.get(id.td),m=S.blocks.get(id.sm);m.x=t.x-wOf(id.sm)-70;m.y=t.y;renderBlocks();await raf()}
+      fit(false,op.map(k=>id[k]))}}
+})();
+}
+</script>
+</body>
+</html>
