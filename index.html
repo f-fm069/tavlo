@@ -129,7 +129,7 @@ button:active:not(:disabled){transform:scale(0.97)}
   <div id="world"><svg id="links"></svg></div>
   <div id="empty"><div><h1>Lade deine Flächen …</h1></div></div>
   <button id="showSide" title="Blockliste aufklappen" aria-label="Blockliste aufklappen">»</button>
-  <button id="fab" title="Neuer Block" aria-label="Neuer Block">+</button>
+  <button id="fab" title="Neuer Block" aria-label="Neuer Block"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 3v16M3 11h16" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></button>
   <div id="zoom"><button id="zo" aria-label="Verkleinern">−</button><span id="zl">100 %</span><button id="zi" aria-label="Vergrößern">+</button><button id="arr" title="Blöcke als Baum von links nach rechts anordnen">Anordnen</button><button id="zf" title="Alle Blöcke zuklappen und die ganze Fläche zeigen">Gesamtansicht</button></div>
   <div id="linkp" hidden></div>
   <div id="banner" hidden></div>
@@ -229,7 +229,10 @@ button{border:0;background:var(--soft);border-radius:12px;padding:7px 14px;font-
 #zoom{border:0;border-radius:16px;padding:6px;gap:6px;box-shadow:0 1px 2px #141a260a,0 10px 28px #141a2614}
 #zoom button{border-radius:10px;background:var(--soft)}
 #zoom #zf.on{background:var(--ink);color:var(--panel)}
-#fab{background:var(--ink);box-shadow:0 10px 24px #141a2633;width:54px;height:54px}
+#fab{background:var(--ink);box-shadow:0 10px 24px #141a2633;width:54px;height:54px;padding:0;display:grid;place-items:center;font-size:0}
+#fab svg{display:block}
+.tab{max-width:340px;flex-shrink:1;min-width:0}.tab .tn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tab:hover .x{opacity:.6}
 #menu,#linkp{border:0;border-radius:18px;box-shadow:0 2px 6px #141a2610,0 18px 44px #141a2626}
 #menu button{border-radius:12px}
 #linkp select,#linkp input{border:0;background:var(--soft);border-radius:10px}
@@ -360,7 +363,7 @@ function ensureVisible(id){
 const front=id=>{const e=elOf(id);if(e)e.style.zIndex=++zTop};
 
 /* ---------- render ---------- */
-function renderTabs(){const t=$('#tabs');t.innerHTML=S.boards.map(b=>`<button class="tab${b.id===S.board?' on':''}" data-id="${esc(b.id)}">${esc(b.name)}${b.id===S.board?'<span class="x" data-x="1" title="Fläche löschen">✕</span>':''}</button>`).join('')}
+function renderTabs(){const t=$('#tabs');t.innerHTML=S.boards.map(b=>`<button class="tab${b.id===S.board?' on':''}" data-id="${esc(b.id)}" title="${esc(b.name)}"><span class="tn">${esc(b.name)}</span>${b.id===S.board?'<span class="x" data-x="1" title="Fläche löschen">✕</span>':''}</button>`).join('')}
 function renderSide(){
   const bs=[...S.blocks.values()].sort((a,b)=>(b.updated||0)-(a.updated||0));
   $('#list').innerHTML=bs.length?bs.map(b=>`<button class="li${b.id===S.sel?' on':''}${b.status==='erledigt'?' done':''}" data-id="${esc(b.id)}">${b.type==='note'?'<i class="nt"></i>':icon(b)}<span>${esc(b.title)}</span></button>`).join(''):'<p style="color:var(--mute);font-size:13px;padding:6px">Noch keine Blöcke.</p>';
